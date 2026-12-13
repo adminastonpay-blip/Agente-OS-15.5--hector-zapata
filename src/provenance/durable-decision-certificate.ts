@@ -211,6 +211,18 @@ async function ensureSchema(env: Env): Promise<void> {
       UNIQUE (tenant, decision_id)
     )`).run();
     if (!isD1WriteSuccessful(outboxSchema)) throw new Error("outbox_schema_write_unsuccessful");
+    const packageSchema = await env.DB.prepare(`CREATE TABLE IF NOT EXISTS durable_decision_packages (
+      package_id TEXT PRIMARY KEY,
+      tenant TEXT NOT NULL,
+      decision_id TEXT NOT NULL,
+      package_hash TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('ARCHIVE_PENDING','ISSUED','QUARANTINED')),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (tenant, decision_id)
+    )`).run();
+    if (!isD1WriteSuccessful(packageSchema)) throw new Error("durable_package_schema_write_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -232,7 +244,7 @@ async function readIssuance(env: Env, tenant: string, replayKey: string): Promis
 
 async function archiveAndFinalize(
   env: Env,
-  record: { decision_id: string; tenant: string; certificate_digest: string; payload: string; object_key: string },
+  record: { decision_id: string; tenant: string; certificate_digest: string; payload: string; object_key: string; package_id?: string },
 ): Promise<DurableDecisionCertificate> {
   if (!env.DB) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
   if (!env.DECISION_CERTIFICATE_ARCHIVE) {
@@ -279,11 +291,15 @@ async function archiveAndFinalize(
   }
 
   try {
-    const results = await env.DB.batch([
+    const statements = [
       env.DB.prepare("UPDATE decision_certificate_issuance SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id),
       env.DB.prepare("UPDATE decision_certificate_outbox SET status = 'DELIVERED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'PENDING'").bind(Date.now(), record.tenant, record.decision_id),
-    ]);
-    if (!areD1WritesSuccessful(results, 2)) throw new Error("finalize_batch_unsuccessful");
+    ];
+    if (record.package_id) {
+      statements.push(env.DB.prepare("UPDATE durable_decision_packages SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
+    }
+    const results = await env.DB.batch(statements);
+    if (!areD1WritesSuccessful(results, statements.length)) throw new Error("finalize_batch_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -310,6 +326,13 @@ export async function issueDurableDecisionCertificate(
     context?: Record<string, unknown>;
     /** Caller-provided retry identity; scoped to the authenticated tenant and actor. */
     idempotency_key?: string;
+    /** Optional Provenance package committed with issuance/outbox before archive release. */
+    package?: {
+      package_id: string;
+      package_hash: string;
+      payload: Record<string, unknown>;
+      created_at: number;
+    };
   },
 ): Promise<DurableDecisionCertificate> {
   if (!env.DB) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
@@ -360,7 +383,7 @@ export async function issueDurableDecisionCertificate(
       "SELECT object_key FROM decision_certificate_outbox WHERE tenant = ? AND decision_id = ?",
     ).bind(tenant, prior.decision_id).first<{ object_key: string }>();
     if (!pending) throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
-    return archiveAndFinalize(env, { ...prior, object_key: pending.object_key });
+    return archiveAndFinalize(env, { ...prior, object_key: pending.object_key, package_id: input.package?.package_id });
   }
 
   const descriptor = signerDescriptor(env);
@@ -398,18 +421,27 @@ export async function issueDurableDecisionCertificate(
   const payload = canonicalJson(certificate);
   const certificateDigest = await sha256Hex(payload);
   const objectKey = archiveKey(await sha256Hex(tenant), decisionId, certificateDigest);
+  const durablePackagePayload = input.package
+    ? canonicalJson({ ...input.package.payload, certificate, durable_certificate: true })
+    : undefined;
   const now = Date.now();
 
   try {
-    const results = await env.DB.batch([
+    const statements = [
       env.DB.prepare(
         "INSERT INTO decision_certificate_issuance (decision_id, tenant, replay_key, request_digest, certificate_digest, payload, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'ARCHIVE_PENDING', ?, ?)",
       ).bind(decisionId, tenant, replayKey, requestDigest, certificateDigest, payload, now, now),
       env.DB.prepare(
         "INSERT INTO decision_certificate_outbox (outbox_id, decision_id, tenant, object_key, certificate_digest, status, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?)",
       ).bind(crypto.randomUUID(), decisionId, tenant, objectKey, certificateDigest, now, now),
-    ]);
-    if (!areD1WritesSuccessful(results, 2)) throw new Error("issuance_batch_unsuccessful");
+    ];
+    if (input.package && durablePackagePayload) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO durable_decision_packages (package_id, tenant, decision_id, package_hash, payload, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ARCHIVE_PENDING', ?, ?)",
+      ).bind(input.package.package_id, tenant, decisionId, input.package.package_hash, durablePackagePayload, now, now));
+    }
+    const results = await env.DB.batch(statements);
+    if (!areD1WritesSuccessful(results, statements.length)) throw new Error("issuance_batch_unsuccessful");
   } catch {
     const raced = await readIssuance(env, tenant, replayKey);
     if (raced && raced.request_digest === requestDigest && raced.status === "ISSUED") {
@@ -420,7 +452,7 @@ export async function issueDurableDecisionCertificate(
         "SELECT object_key FROM decision_certificate_outbox WHERE tenant = ? AND decision_id = ?",
       ).bind(tenant, raced.decision_id).first<{ object_key: string }>();
       if (racedOutbox) {
-        return archiveAndFinalize(env, { ...raced, object_key: racedOutbox.object_key });
+        return archiveAndFinalize(env, { ...raced, object_key: racedOutbox.object_key, package_id: input.package?.package_id });
       }
     }
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
@@ -428,7 +460,7 @@ export async function issueDurableDecisionCertificate(
 
   return archiveAndFinalize(env, {
     decision_id: decisionId, tenant, certificate_digest: certificateDigest,
-    payload, object_key: objectKey,
+    payload, object_key: objectKey, package_id: input.package?.package_id,
   });
 }
 
@@ -449,5 +481,26 @@ export async function reconcileDurableDecisionCertificate(
     "SELECT object_key FROM decision_certificate_outbox WHERE tenant = ? AND decision_id = ?",
   ).bind(tenant, decisionId).first<{ object_key: string }>();
   if (!outbox) throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
-  return archiveAndFinalize(env, { ...row, object_key: outbox.object_key });
+  const durablePackage = await env.DB!.prepare(
+    "SELECT package_id FROM durable_decision_packages WHERE tenant = ? AND decision_id = ?",
+  ).bind(tenant, decisionId).first<{ package_id: string }>();
+  return archiveAndFinalize(env, { ...row, object_key: outbox.object_key, package_id: durablePackage?.package_id });
+
+}
+
+/** Returns only packages whose certificate archive and D1 finalization completed. */
+export async function getDurableDecisionPackage(
+  env: Env,
+  tenant: string,
+  packageId: string,
+): Promise<Record<string, unknown> | null> {
+  if (!env.DB) return null;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT payload FROM durable_decision_packages WHERE tenant = ? AND package_id = ? AND status = 'ISSUED'",
+    ).bind(tenant, packageId).first<{ payload: string }>();
+    return row?.payload ? JSON.parse(row.payload) as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
 }
