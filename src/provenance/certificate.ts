@@ -48,7 +48,8 @@ export async function issueCertificate(
     human_approver?: string | null;
     constitution_id?: string | null;
     context?: Record<string, unknown>;
-  }
+  },
+  persist = true
 ): Promise<DecisionCertificate> {
   const decision_id = `dec_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const evidence = input.evidence ?? [];
@@ -109,7 +110,7 @@ export async function issueCertificate(
     throw new Error("DecisionCertificate signing failed; unsigned issuance is denied");
   }
 
-  await persistCertificate(env, cert);
+  if (persist) await persistCertificate(env, cert);
   return cert;
 }
 
