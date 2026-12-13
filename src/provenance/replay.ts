@@ -43,7 +43,8 @@ export async function recordDecision(
     human_approver?: string | null;
     outcome?: string;
     run_model?: boolean;
-  }
+  },
+  persistenceMode: "legacy" | "atomic" = "legacy"
 ): Promise<DecisionPackage> {
   const package_id = `pkg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const model = input.model || env.CHAT_MODEL || "unknown";
@@ -99,7 +100,7 @@ export async function recordDecision(
       package_hash,
       data_snapshot: body.data_snapshot,
     },
-  });
+  }, persistenceMode === "legacy");
 
   const pkg: DecisionPackage = {
     package_id,
@@ -112,7 +113,11 @@ export async function recordDecision(
     created_by: identity.actor,
   };
 
-  await persistPackage(env, pkg);
+  if (persistenceMode === "atomic") {
+    await persistDecisionPackageAndCertificate(env, pkg);
+  } else {
+    await persistPackage(env, pkg);
+  }
   return pkg;
 }
 
@@ -175,28 +180,47 @@ export async function replayDecision(
   }
 }
 
-async function persistPackage(env: Env, pkg: DecisionPackage) {
-  if (env.DB) {
-    try {
-      await env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS decision_packages (
-          id TEXT PRIMARY KEY,
-          tenant TEXT,
-          package_hash TEXT,
-          payload TEXT,
-          created_at INTEGER
-        )`
-      ).run();
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO decision_packages (id, tenant, package_hash, payload, created_at)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-        .bind(pkg.package_id, pkg.tenant, pkg.package_hash, JSON.stringify(pkg), pkg.created_at)
-        .run();
-    } catch (e) {
-      console.error("[PKG_PERSIST]", String(e));
-    }
+function isD1WriteSuccessful(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    "success" in result &&
+    (result as { success?: unknown }).success === true
+  );
+}
+
+async function persistPackage(env: Env, pkg: DecisionPackage): Promise<void> {
+  if (!env.DB) {
+    throw new Error("DecisionPackage persistence failed; authoritative D1 store unavailable");
   }
+
+  try {
+    const schemaResult: unknown = await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS decision_packages (
+        id TEXT PRIMARY KEY,
+        tenant TEXT,
+        package_hash TEXT,
+        payload TEXT,
+        created_at INTEGER
+      )`
+    ).run();
+    if (!isD1WriteSuccessful(schemaResult)) {
+      throw new Error("DecisionPackage schema initialization was not successful");
+    }
+
+    const insertResult: unknown = await env.DB.prepare(
+      `INSERT OR REPLACE INTO decision_packages (id, tenant, package_hash, payload, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind(pkg.package_id, pkg.tenant, pkg.package_hash, JSON.stringify(pkg), pkg.created_at)
+      .run();
+    if (!isD1WriteSuccessful(insertResult)) {
+      throw new Error("DecisionPackage insert was not successful");
+    }
+  } catch {
+    throw new Error("DecisionPackage persistence failed; issuance denied");
+  }
+
   if (env.JOURNAL) {
     try {
       await env.JOURNAL.put(
@@ -205,7 +229,91 @@ async function persistPackage(env: Env, pkg: DecisionPackage) {
         { httpMetadata: { contentType: "application/json" } }
       );
     } catch {
-      /* optional */
+      /* Best-effort secondary archive; D1 remains authoritative. */
+    }
+  }
+}
+
+async function persistDecisionPackageAndCertificate(
+  env: Env,
+  pkg: DecisionPackage
+): Promise<void> {
+  if (!env.DB) {
+    throw new Error("DecisionPackage persistence failed; authoritative D1 store unavailable");
+  }
+  const cert = pkg.certificate;
+  if (!cert) {
+    throw new Error("DecisionPackage persistence failed; signed certificate missing");
+  }
+
+  try {
+    const certificateSchema = await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS decision_certificates (
+        id TEXT PRIMARY KEY,
+        tenant TEXT,
+        replay_key TEXT,
+        payload TEXT,
+        issued_at INTEGER
+      )`
+    ).run();
+    if (!isD1WriteSuccessful(certificateSchema)) {
+      throw new Error("DecisionCertificate schema initialization was not successful");
+    }
+
+    const packageSchema = await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS decision_packages (
+        id TEXT PRIMARY KEY,
+        tenant TEXT,
+        package_hash TEXT,
+        payload TEXT,
+        created_at INTEGER
+      )`
+    ).run();
+    if (!isD1WriteSuccessful(packageSchema)) {
+      throw new Error("DecisionPackage schema initialization was not successful");
+    }
+
+    // D1 batch executes these authoritative writes transactionally.
+    const results: unknown[] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT OR REPLACE INTO decision_certificates (id, tenant, replay_key, payload, issued_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind(cert.decision_id, cert.tenant, cert.replay_key, JSON.stringify(cert), cert.issued_at),
+      env.DB.prepare(
+        `INSERT OR REPLACE INTO decision_packages (id, tenant, package_hash, payload, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind(pkg.package_id, pkg.tenant, pkg.package_hash, JSON.stringify(pkg), pkg.created_at),
+    ]);
+    if (
+      results.length !== 2 ||
+      !isD1WriteSuccessful(results[0]) ||
+      !isD1WriteSuccessful(results[1])
+    ) {
+      throw new Error("Decision package and certificate transaction was not successful");
+    }
+  } catch {
+    throw new Error("DecisionPackage and DecisionCertificate persistence failed; issuance denied");
+  }
+
+  // D1 is authoritative. R2/JOURNAL mirrors remain best-effort only.
+  if (env.JOURNAL) {
+    try {
+      await env.JOURNAL.put(
+        `catalog/${cert.tenant}/cert/${cert.decision_id}.json`,
+        JSON.stringify(cert),
+        { httpMetadata: { contentType: "application/json" } }
+      );
+    } catch {
+      /* Best-effort secondary archive; D1 remains authoritative. */
+    }
+    try {
+      await env.JOURNAL.put(
+        `catalog/${pkg.tenant}/decision/${pkg.package_id}.json`,
+        JSON.stringify(pkg),
+        { httpMetadata: { contentType: "application/json" } }
+      );
+    } catch {
+      /* Best-effort secondary archive; D1 remains authoritative. */
     }
   }
 }

@@ -29,7 +29,7 @@ export async function handleProvenance(
         human_approver: body.human_approver,
         outcome: body.outcome,
         run_model: body.run_model !== false && !body.outcome,
-      });
+      }, "atomic");
       return json({
         ok: true,
         package_id: pkg.package_id,
