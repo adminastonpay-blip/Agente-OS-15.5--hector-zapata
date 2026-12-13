@@ -123,6 +123,8 @@ Committed on the feature branch:
 - `src/routes/proof.ts` forwards the trace ID and request span ID to the private proof-source lookup.
 - When trace context is present, the issuer requires the trusted source response to echo the exact correlation tuple; missing, malformed, or mismatched correlation is rejected with `409 proof_trace_correlation_missing_or_mismatched`.
 - The signed payload carries `schema_version: 1.1.0` and the trace/request-span tuple. Calls without trace context retain the historical 1.0.0 payload path for compatibility.
+- `src/core/aupc-verifier.ts` accepts both payload profiles. A 1.1.0 receipt without a valid trace/span tuple returns `INDETERMINATE / operation_correlation_unavailable`; it cannot become `VALID` through signature and timestamp checks alone.
+- `tests/aupc-verifier.test.mts` now covers a signed 1.1.0 receipt with correlation and the missing-correlation INDETERMINATE outcome.
 - `tests/proof-issue.test.mts` now includes positive signature/correlation coverage and a mismatch fail-closed case.
 
 This slice does **not** yet prove that the production proof-source service persists or independently binds the correlation tuple to the operation. The production source is a private service binding and no implementation for it is present in the inspected repository; the local P1 proof source is test-only. The route therefore fails closed unless the configured trusted source returns the exact tuple.
