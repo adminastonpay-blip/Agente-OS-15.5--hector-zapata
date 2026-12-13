@@ -368,7 +368,7 @@ test("DC-1 commits the Provenance package with issuance and outbox, then finaliz
     package: packageInput,
   });
   assert.equal(certificate.crypto_profile, "DC-1");
-  assert.deepEqual(batches, [3, 3]);
+  assert.deepEqual(batches, [4, 4]);
   assert.ok(calls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS durable_decision_packages")));
   assert.ok(calls.some((sql) => sql.includes("INSERT INTO durable_decision_packages")));
   assert.ok(calls.some((sql) => sql.includes("UPDATE durable_decision_packages SET status = 'ISSUED'")));
@@ -394,4 +394,73 @@ test("durable Provenance package retrieval exposes only finalized ISSUED rows", 
   assert.match(query, /status = 'ISSUED'/);
   assert.deepEqual(values, ["tenant-d3", "pkg_ready"]);
   assert.deepEqual(result, expected);
+});
+
+
+test("DC-1 reserves the idempotency key before signing and blocks a retry after an ambiguous signer failure", async () => {
+  let reservation: { request_digest: string; decision_id: string; status: string } | null = null;
+  let signerCalls = 0;
+  const order: string[] = [];
+  const DB = {
+    prepare(sql: string) {
+      return {
+        run: async () => {
+          if (sql.startsWith("CREATE TABLE")) return { success: true };
+          if (sql.includes("INSERT INTO decision_certificate_reservations")) {
+            order.push("reservation");
+            reservation = {
+              request_digest: String(([] as unknown[])[0] ?? ""),
+              decision_id: "dec_reserved",
+              status: "SIGNING",
+            };
+            return { success: true };
+          }
+          return { success: true };
+        },
+        bind: (...values: unknown[]) => ({
+          run: async () => {
+            if (sql.startsWith("CREATE TABLE")) return { success: true };
+            if (sql.includes("INSERT INTO decision_certificate_reservations")) {
+              order.push("reservation");
+              reservation = {
+                request_digest: String(values[3]),
+                decision_id: String(values[4]),
+                status: "SIGNING",
+              };
+              return { success: true };
+            }
+            return { success: true };
+          },
+          first: async () => {
+            if (sql.includes("FROM decision_certificate_issuance")) return null;
+            if (sql.includes("FROM decision_certificate_reservations")) return reservation;
+            return null;
+          },
+        }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: unknown[]) => statements.map(() => ({ success: true })),
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        order.push("signer");
+        throw new Error("simulated lost signer response");
+      },
+    },
+  });
+  const request = { ...input, idempotency_key: "ambiguous-sign-request-01" };
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, request),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "SIGNER_UNAVAILABLE",
+  );
+  assert.deepEqual(order, ["reservation", "signer"]);
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, request),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ISSUANCE_NOT_COMPLETE",
+  );
+  assert.equal(signerCalls, 1);
 });
