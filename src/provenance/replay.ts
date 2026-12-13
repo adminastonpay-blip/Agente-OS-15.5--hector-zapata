@@ -5,6 +5,7 @@ import type { Env, Identity } from "../types";
 import { chat } from "../lib/ai";
 import { hashObject, canonicalJson, sha256Hex } from "./hash";
 import { issueCertificate, type DecisionCertificate } from "./certificate";
+import { issueDurableDecisionCertificate, getDurableDecisionPackage, type DurableDecisionCertificate } from "./durable-decision-certificate";
 
 export interface DecisionPackage {
   package_id: string;
@@ -363,4 +364,108 @@ export async function impactByEvidenceHash(
   } catch {
     return [];
   }
+}
+
+/**
+ * Opt-in DC-1 Provenance flow. The package, issuance record and archive outbox
+ * are committed in one D1 batch; the package becomes readable only when the
+ * R2 archive is verified and all lifecycle rows are finalized.
+ */
+export async function recordDurableDecision(
+  env: Env,
+  identity: Identity,
+  input: {
+    question: string;
+    evidence?: unknown[];
+    data_snapshot?: Record<string, unknown>;
+    prompts?: { role: string; content: string }[];
+    ontology_version?: string;
+    policy_version?: string;
+    model?: string;
+    agent_id?: string;
+    constitution_id?: string;
+    human_approver?: string | null;
+    outcome?: string;
+    run_model?: boolean;
+    idempotency_key: string;
+  },
+): Promise<{ package: Record<string, unknown>; certificate: DurableDecisionCertificate }> {
+  const tenant = identity.tenant || "default";
+  const model = input.model || env.CHAT_MODEL || "unknown";
+  const evidence = input.evidence ?? [];
+  const prompts = input.prompts ?? [
+    { role: "system", content: "ASTON Decision Provenance. Respondé con la decisión y justificación breve. No inventes evidencia." },
+    { role: "user", content: input.question },
+  ];
+  let outcome = input.outcome;
+  if (!outcome && input.run_model !== false && env.AI) {
+    try {
+      const out = await chat(env, identity, prompts, { max_tokens: 512, temp: 0 });
+      outcome = out.response;
+    } catch (error: any) {
+      outcome = `error:${String(error?.message || error).slice(0, 120)}`;
+    }
+  }
+  outcome = outcome || "no_outcome";
+  const body = {
+    question: input.question,
+    ontology_version: input.ontology_version || "onto-v1",
+    policy_version: input.policy_version || "policy-v1",
+    model,
+    prompts,
+    evidence,
+    data_snapshot: input.data_snapshot ?? {},
+    agent_id: input.agent_id,
+    constitution_id: input.constitution_id,
+    human_approver: input.human_approver ?? null,
+    outcome,
+  };
+  const packageHash = await hashObject(body);
+  const outcomeHash = await hashObject(outcome);
+  const packageIdentity = await sha256Hex(canonicalJson({
+    tenant, actor: identity.actor, idempotency_key: input.idempotency_key,
+  }));
+  const packageId = `pkg_dc1_${packageIdentity.slice(0, 24)}`;
+  const createdAt = Date.now();
+  const packageCore: Record<string, unknown> = {
+    package_id: packageId,
+    tenant,
+    ...body,
+    outcome_hash: outcomeHash,
+    package_hash: packageHash,
+    created_at: createdAt,
+    created_by: identity.actor,
+  };
+  const certificate = await issueDurableDecisionCertificate(env, identity, {
+    question: input.question,
+    outcome,
+    evidence,
+    policy_version: body.policy_version,
+    ontology_version: body.ontology_version,
+    model,
+    agent_id: input.agent_id,
+    human_approver: input.human_approver,
+    constitution_id: input.constitution_id,
+    context: { package_id: packageId, package_hash: packageHash, data_snapshot: body.data_snapshot },
+    idempotency_key: input.idempotency_key,
+    package: {
+      package_id: packageId,
+      package_hash: packageHash,
+      payload: packageCore,
+      created_at: createdAt,
+    },
+  });
+  const storedPackage = await getDurableDecisionPackage(env, tenant, packageId);
+  if (!storedPackage) {
+    throw new Error("Durable Provenance package is not finalized; retry with the same Idempotency-Key");
+  }
+  return { package: storedPackage, certificate };
+}
+
+export async function getDurablePackage(
+  env: Env,
+  tenant: string,
+  packageId: string,
+): Promise<Record<string, unknown> | null> {
+  return getDurableDecisionPackage(env, tenant, packageId);
 }

@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
   issueDurableDecisionCertificate,
+  getDurableDecisionPackage,
   DurableDecisionCertificateError,
 } from "../src/provenance/durable-decision-certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
+import { canonicalJson, hashObject, sha256Hex } from "../src/provenance/hash.ts";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
@@ -66,13 +68,14 @@ function database(options: {
         first: async () => null,
       };
     },
-    batch: async (_statements: unknown[]) => {
+    batch: async (statements: unknown[]) => {
       batchCalls += 1;
       if (options.failBatch) throw new Error("D1 batch failed");
-      if (options.failBatchResultAt === batchCalls) {
-        return [{ success: false }, { success: true }];
+      const results = statements.map(() => ({ success: true }));
+      if (options.failBatchResultAt === batchCalls && results.length) {
+        results[0] = { success: false };
       }
-      return [{ success: true }, { success: true }];
+      return results;
     },
   };
   return { DB, calls };
@@ -219,4 +222,245 @@ test("DC-1 returns a certificate only after R2 archive and D1 finalization", asy
   assert.equal(certificate.key_id, "key-dc1-test-01");
   assert.equal(certificate.signature.length, 88);
   assert.ok(archived.includes(certificate.decision_id));
+});
+
+
+test("DC-1 rejects reuse of an explicit idempotency key for different decision content", async () => {
+  let signerCalls = 0;
+  const idempotencyKey = "request-2026-0001";
+  const evidenceHashes = await Promise.all((input.evidence ?? []).map((evidence) => hashObject(evidence)));
+  const contextHash = await hashObject({});
+  const expectedReplayKey = await sha256Hex(canonicalJson({
+    tenant: identity.tenant || "default",
+    actor: identity.actor,
+    idempotency_key: idempotencyKey,
+  }));
+  const originalRequestDigest = await hashObject({
+    tenant: identity.tenant || "default",
+    actor: identity.actor,
+    question: String(input.question).slice(0, 2000),
+    outcome: String(input.outcome).slice(0, 2000),
+    evidence_hashes: evidenceHashes,
+    policy_version: input.policy_version || "policy-v1",
+    ontology_version: input.ontology_version || "onto-v1",
+    model: input.model || "unknown",
+    agent_id: null,
+    human_approver: null,
+    constitution_id: null,
+    context_hash: contextHash,
+  });
+  const existing = {
+    decision_id: "dec_existing",
+    request_digest: originalRequestDigest,
+    certificate_digest: "certificate-digest",
+    payload: "{}",
+    status: "ISSUED",
+  };
+  const DB = {
+    prepare(sql: string) {
+      return {
+        run: async () => ({ success: true }),
+        bind: (...values: unknown[]) => ({
+          run: async () => ({ success: true }),
+          first: async () => (
+            sql.includes("FROM decision_certificate_issuance") &&
+            values[0] === identity.tenant &&
+            values[1] === expectedReplayKey
+          ) ? existing : null,
+        }),
+      };
+    },
+    batch: async () => [{ success: true }, { success: true }],
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        throw new Error("signer must not be called for an idempotency conflict");
+      },
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, {
+      ...input,
+      question: "Changed content under the same request key",
+      idempotency_key: idempotencyKey,
+    }),
+    (error: unknown) =>
+      error instanceof DurableDecisionCertificateError &&
+      error.code === "IDEMPOTENCY_CONFLICT",
+  );
+  assert.equal(signerCalls, 0);
+});
+
+test("DC-1 rejects malformed explicit idempotency keys before signing", async () => {
+  let signerCalls = 0;
+  const env = baseEnv({
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        throw new Error("signer must not be called");
+      },
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, {
+      ...input,
+      idempotency_key: "invalid key with spaces",
+    }),
+    (error: unknown) =>
+      error instanceof DurableDecisionCertificateError &&
+      error.code === "INVALID_IDEMPOTENCY_KEY",
+  );
+  assert.equal(signerCalls, 0);
+});
+
+
+test("DC-1 commits the Provenance package with issuance and outbox, then finalizes all three", async () => {
+  const calls: string[] = [];
+  const batches: number[] = [];
+  let archived = "";
+  const DB = {
+    prepare(sql: string) {
+      calls.push(sql);
+      return {
+        run: async () => ({ success: true }),
+        bind: (..._values: unknown[]) => ({
+          run: async () => ({ success: true }),
+          first: async () => null,
+        }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: unknown[]) => {
+      batches.push(statements.length);
+      return statements.map(() => ({ success: true }));
+    },
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async () => archived
+        ? { arrayBuffer: async () => new TextEncoder().encode(archived).buffer }
+        : null,
+      put: async (_key: string, value: string) => {
+        archived = value;
+        return { key: _key };
+      },
+    },
+  });
+  const packageInput = {
+    package_id: "pkg_dc1_atomic_test",
+    package_hash: "package-hash-test",
+    payload: {
+      package_id: "pkg_dc1_atomic_test",
+      tenant: identity.tenant,
+      question: input.question,
+      outcome: input.outcome,
+      package_hash: "package-hash-test",
+    },
+    created_at: 100,
+  };
+  const certificate = await issueDurableDecisionCertificate(env, identity, {
+    ...input,
+    idempotency_key: "atomic-package-test-01",
+    package: packageInput,
+  });
+  assert.equal(certificate.crypto_profile, "DC-1");
+  assert.deepEqual(batches, [4, 4]);
+  assert.ok(calls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS durable_decision_packages")));
+  assert.ok(calls.some((sql) => sql.includes("INSERT INTO durable_decision_packages")));
+  assert.ok(calls.some((sql) => sql.includes("UPDATE durable_decision_packages SET status = 'ISSUED'")));
+  assert.ok(archived.includes(certificate.decision_id));
+});
+
+test("durable Provenance package retrieval exposes only finalized ISSUED rows", async () => {
+  let query = "";
+  let values: unknown[] = [];
+  const expected = { package_id: "pkg_ready", durable_certificate: true };
+  const DB = {
+    prepare(sql: string) {
+      query = sql;
+      return {
+        bind(...args: unknown[]) {
+          values = args;
+          return { first: async () => ({ payload: JSON.stringify(expected) }) };
+        },
+      };
+    },
+  };
+  const result = await getDurableDecisionPackage({ DB } as unknown as Env, "tenant-d3", "pkg_ready");
+  assert.match(query, /status = 'ISSUED'/);
+  assert.deepEqual(values, ["tenant-d3", "pkg_ready"]);
+  assert.deepEqual(result, expected);
+});
+
+
+test("DC-1 reserves the idempotency key before signing and blocks a retry after an ambiguous signer failure", async () => {
+  let reservation: { request_digest: string; decision_id: string; status: string } | null = null;
+  let signerCalls = 0;
+  const order: string[] = [];
+  const DB = {
+    prepare(sql: string) {
+      return {
+        run: async () => {
+          if (sql.startsWith("CREATE TABLE")) return { success: true };
+          if (sql.includes("INSERT INTO decision_certificate_reservations")) {
+            order.push("reservation");
+            reservation = {
+              request_digest: String(([] as unknown[])[0] ?? ""),
+              decision_id: "dec_reserved",
+              status: "SIGNING",
+            };
+            return { success: true };
+          }
+          return { success: true };
+        },
+        bind: (...values: unknown[]) => ({
+          run: async () => {
+            if (sql.startsWith("CREATE TABLE")) return { success: true };
+            if (sql.includes("INSERT INTO decision_certificate_reservations")) {
+              order.push("reservation");
+              reservation = {
+                request_digest: String(values[3]),
+                decision_id: String(values[4]),
+                status: "SIGNING",
+              };
+              return { success: true };
+            }
+            return { success: true };
+          },
+          first: async () => {
+            if (sql.includes("FROM decision_certificate_issuance")) return null;
+            if (sql.includes("FROM decision_certificate_reservations")) return reservation;
+            return null;
+          },
+        }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: unknown[]) => statements.map(() => ({ success: true })),
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        order.push("signer");
+        throw new Error("simulated lost signer response");
+      },
+    },
+  });
+  const request = { ...input, idempotency_key: "ambiguous-sign-request-01" };
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, request),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "SIGNER_UNAVAILABLE",
+  );
+  assert.deepEqual(order, ["reservation", "signer"]);
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, request),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ISSUANCE_NOT_COMPLETE",
+  );
+  assert.equal(signerCalls, 1);
 });

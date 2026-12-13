@@ -1,5 +1,5 @@
 import type { Env, Identity } from "../types";
-import { recordDecision, replayDecision, getPackage, impactByEvidenceHash } from "../provenance/replay";
+import { recordDecision, recordDurableDecision, replayDecision, getPackage, getDurablePackage, impactByEvidenceHash } from "../provenance/replay";
 import { getCertificate, decisionCertificateVerificationStatus } from "../provenance/certificate";
 import { buildConstitution, checkConstitution } from "../provenance/constitution";
 
@@ -10,6 +10,47 @@ export async function handleProvenance(
   identity: Identity,
   json: (d: unknown, s?: number) => Response
 ): Promise<Response | null> {
+  // Explicit DC-1 opt-in. Legacy Provenance remains unchanged.
+  if (path === "/v1/provenance/decide/durable" && req.method === "POST") {
+    const body = await req.json<any>().catch(() => ({}));
+    const question = String(body.question || body.message || "").trim();
+    const idempotencyKey = req.headers.get("Idempotency-Key") || "";
+    if (!question) return json({ ok: false, error: "question required" }, 400);
+    if (!idempotencyKey) return json({ ok: false, error: "Idempotency-Key header required" }, 400);
+    try {
+      const result = await recordDurableDecision(env, identity, {
+        question,
+        evidence: Array.isArray(body.evidence) ? body.evidence : undefined,
+        data_snapshot: body.data_snapshot,
+        prompts: body.prompts,
+        ontology_version: body.ontology_version,
+        policy_version: body.policy_version,
+        model: body.model,
+        agent_id: body.agent_id,
+        constitution_id: body.constitution_id,
+        human_approver: body.human_approver,
+        outcome: body.outcome,
+        run_model: body.run_model !== false && !body.outcome,
+        idempotency_key: idempotencyKey,
+      });
+      return json({ ok: true, package: result.package, certificate: result.certificate, crypto_profile: "DC-1" });
+    } catch (error: any) {
+      const code = String(error?.code || error?.message || error).slice(0, 250);
+      const status = code.includes("IDEMPOTENCY_CONFLICT") ? 409
+        : code.includes("INVALID_IDEMPOTENCY_KEY") ? 400 : 502;
+      return json({ ok: false, error: code }, status);
+    }
+  }
+
+  if (path === "/v1/provenance/durable-package" && req.method === "GET") {
+    const u = new URL(req.url);
+    const id = u.searchParams.get("id") || "";
+    if (!id) return json({ ok: false, error: "id required" }, 400);
+    const pkg = await getDurablePackage(env, identity.tenant || "default", id);
+    if (!pkg) return json({ ok: false, error: "not found or issuance not finalized" }, 404);
+    return json({ ok: true, package: pkg });
+  }
+
   // Record + optional model run + certificate
   if (path === "/v1/provenance/decide" && req.method === "POST") {
     const body = await req.json<any>().catch(() => ({}));
@@ -159,6 +200,8 @@ export async function handleProvenance(
       ],
       endpoints: {
         decide: "POST /v1/provenance/decide",
+        decide_durable: "POST /v1/provenance/decide/durable (requires Idempotency-Key)",
+        durable_package: "GET /v1/provenance/durable-package?id=",
         replay: "POST /v1/provenance/replay",
         package: "GET /v1/provenance/package?id=",
         certificate: "GET /v1/provenance/certificate?id=",
