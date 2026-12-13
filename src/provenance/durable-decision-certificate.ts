@@ -223,6 +223,18 @@ async function ensureSchema(env: Env): Promise<void> {
       UNIQUE (tenant, decision_id)
     )`).run();
     if (!isD1WriteSuccessful(packageSchema)) throw new Error("durable_package_schema_write_unsuccessful");
+    const reservationSchema = await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_reservations (
+      reservation_id TEXT PRIMARY KEY,
+      tenant TEXT NOT NULL,
+      replay_key TEXT NOT NULL,
+      request_digest TEXT NOT NULL,
+      decision_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('SIGNING','ARCHIVE_PENDING','ISSUED','QUARANTINED')),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (tenant, replay_key)
+    )`).run();
+    if (!isD1WriteSuccessful(reservationSchema)) throw new Error("reservation_schema_write_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -256,6 +268,7 @@ async function archiveAndFinalize(
       const statements = [
         env.DB!.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
         env.DB!.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
+        env.DB!.prepare("UPDATE decision_certificate_reservations SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id),
       ];
       if (record.package_id) {
         statements.push(env.DB!.prepare("UPDATE durable_decision_packages SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ?").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
@@ -298,6 +311,7 @@ async function archiveAndFinalize(
     const statements = [
       env.DB.prepare("UPDATE decision_certificate_issuance SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id),
       env.DB.prepare("UPDATE decision_certificate_outbox SET status = 'DELIVERED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'PENDING'").bind(Date.now(), record.tenant, record.decision_id),
+      env.DB.prepare("UPDATE decision_certificate_reservations SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id),
     ];
     if (record.package_id) {
       statements.push(env.DB.prepare("UPDATE durable_decision_packages SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
@@ -390,9 +404,41 @@ export async function issueDurableDecisionCertificate(
     return archiveAndFinalize(env, { ...prior, object_key: pending.object_key, package_id: input.package?.package_id });
   }
 
+  // Claim the request durably before invoking the signer. A stranded SIGNING
+  // reservation is deliberately fail-closed: automatic retries never sign again.
   const descriptor = signerDescriptor(env);
   const issuedAt = Date.now();
   const decisionId = `dec_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  const reservationNow = Date.now();
+  let reservation: { request_digest: string; decision_id: string; status: string } | null = null;
+  try {
+    reservation = await env.DB.prepare(
+      "SELECT request_digest, decision_id, status FROM decision_certificate_reservations WHERE tenant = ? AND replay_key = ?",
+    ).bind(tenant, replayKey).first<{ request_digest: string; decision_id: string; status: string }>();
+  } catch {
+    throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
+  }
+  if (reservation) {
+    if (reservation.request_digest !== requestDigest) {
+      throw new DurableDecisionCertificateError("IDEMPOTENCY_CONFLICT");
+    }
+    throw new DurableDecisionCertificateError("ISSUANCE_NOT_COMPLETE");
+  }
+  try {
+    const claimed = await env.DB.prepare(
+      "INSERT INTO decision_certificate_reservations (reservation_id, tenant, replay_key, request_digest, decision_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'SIGNING', ?, ?)",
+    ).bind(crypto.randomUUID(), tenant, replayKey, requestDigest, decisionId, reservationNow, reservationNow).run();
+    if (!isD1WriteSuccessful(claimed)) throw new Error("reservation_insert_unsuccessful");
+  } catch {
+    // Another request may have won the unique (tenant, replay_key) claim.
+    const raced = await env.DB.prepare(
+      "SELECT request_digest FROM decision_certificate_reservations WHERE tenant = ? AND replay_key = ?",
+    ).bind(tenant, replayKey).first<{ request_digest: string }>();
+    if (raced && raced.request_digest !== requestDigest) {
+      throw new DurableDecisionCertificateError("IDEMPOTENCY_CONFLICT");
+    }
+    throw new DurableDecisionCertificateError("ISSUANCE_NOT_COMPLETE");
+  }
   const unsigned = {
     certificate_version: "1.0" as const,
     crypto_profile: "DC-1" as const,
@@ -438,6 +484,7 @@ export async function issueDurableDecisionCertificate(
       env.DB.prepare(
         "INSERT INTO decision_certificate_outbox (outbox_id, decision_id, tenant, object_key, certificate_digest, status, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?)",
       ).bind(crypto.randomUUID(), decisionId, tenant, objectKey, certificateDigest, now, now),
+      env.DB.prepare("UPDATE decision_certificate_reservations SET status = 'ARCHIVE_PENDING', updated_at = ? WHERE tenant = ? AND replay_key = ? AND decision_id = ? AND status = 'SIGNING'").bind(now, tenant, replayKey, decisionId),
     ];
     if (input.package && durablePackagePayload) {
       statements.push(env.DB.prepare(
