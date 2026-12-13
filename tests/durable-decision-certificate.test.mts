@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
   issueDurableDecisionCertificate,
+  getDurableDecisionPackage,
   DurableDecisionCertificateError,
 } from "../src/provenance/durable-decision-certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
@@ -67,13 +68,14 @@ function database(options: {
         first: async () => null,
       };
     },
-    batch: async (_statements: unknown[]) => {
+    batch: async (statements: unknown[]) => {
       batchCalls += 1;
       if (options.failBatch) throw new Error("D1 batch failed");
-      if (options.failBatchResultAt === batchCalls) {
-        return [{ success: false }, { success: true }];
+      const results = statements.map(() => ({ success: true }));
+      if (options.failBatchResultAt === batchCalls && results.length) {
+        results[0] = { success: false };
       }
-      return [{ success: true }, { success: true }];
+      return results;
     },
   };
   return { DB, calls };
@@ -312,4 +314,84 @@ test("DC-1 rejects malformed explicit idempotency keys before signing", async ()
       error.code === "INVALID_IDEMPOTENCY_KEY",
   );
   assert.equal(signerCalls, 0);
+});
+
+
+test("DC-1 commits the Provenance package with issuance and outbox, then finalizes all three", async () => {
+  const calls: string[] = [];
+  const batches: number[] = [];
+  let archived = "";
+  const DB = {
+    prepare(sql: string) {
+      calls.push(sql);
+      return {
+        run: async () => ({ success: true }),
+        bind: (..._values: unknown[]) => ({
+          run: async () => ({ success: true }),
+          first: async () => null,
+        }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: unknown[]) => {
+      batches.push(statements.length);
+      return statements.map(() => ({ success: true }));
+    },
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async () => archived
+        ? { arrayBuffer: async () => new TextEncoder().encode(archived).buffer }
+        : null,
+      put: async (_key: string, value: string) => {
+        archived = value;
+        return { key: _key };
+      },
+    },
+  });
+  const packageInput = {
+    package_id: "pkg_dc1_atomic_test",
+    package_hash: "package-hash-test",
+    payload: {
+      package_id: "pkg_dc1_atomic_test",
+      tenant: identity.tenant,
+      question: input.question,
+      outcome: input.outcome,
+      package_hash: "package-hash-test",
+    },
+    created_at: 100,
+  };
+  const certificate = await issueDurableDecisionCertificate(env, identity, {
+    ...input,
+    idempotency_key: "atomic-package-test-01",
+    package: packageInput,
+  });
+  assert.equal(certificate.crypto_profile, "DC-1");
+  assert.deepEqual(batches, [3, 3]);
+  assert.ok(calls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS durable_decision_packages")));
+  assert.ok(calls.some((sql) => sql.includes("INSERT INTO durable_decision_packages")));
+  assert.ok(calls.some((sql) => sql.includes("UPDATE durable_decision_packages SET status = 'ISSUED'")));
+  assert.ok(archived.includes(certificate.decision_id));
+});
+
+test("durable Provenance package retrieval exposes only finalized ISSUED rows", async () => {
+  let query = "";
+  let values: unknown[] = [];
+  const expected = { package_id: "pkg_ready", durable_certificate: true };
+  const DB = {
+    prepare(sql: string) {
+      query = sql;
+      return {
+        bind(...args: unknown[]) {
+          values = args;
+          return { first: async () => ({ payload: JSON.stringify(expected) }) };
+        },
+      };
+    },
+  };
+  const result = await getDurableDecisionPackage({ DB } as unknown as Env, "tenant-d3", "pkg_ready");
+  assert.match(query, /status = 'ISSUED'/);
+  assert.deepEqual(values, ["tenant-d3", "pkg_ready"]);
+  assert.deepEqual(result, expected);
 });
