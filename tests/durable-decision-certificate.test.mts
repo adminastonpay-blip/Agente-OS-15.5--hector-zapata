@@ -220,3 +220,69 @@ test("DC-1 returns a certificate only after R2 archive and D1 finalization", asy
   assert.equal(certificate.signature.length, 88);
   assert.ok(archived.includes(certificate.decision_id));
 });
+
+
+test("DC-1 rejects reuse of an explicit idempotency key for different decision content", async () => {
+  let signerCalls = 0;
+  const existing = {
+    decision_id: "dec_existing",
+    request_digest: "digest-of-original-request",
+    certificate_digest: "certificate-digest",
+    payload: "{}",
+    status: "ISSUED",
+  };
+  const DB = {
+    prepare(sql: string) {
+      return {
+        run: async () => ({ success: true }),
+        bind: (..._values: unknown[]) => ({
+          run: async () => ({ success: true }),
+          first: async () => sql.includes("FROM decision_certificate_issuance") ? existing : null,
+        }),
+      };
+    },
+    batch: async () => [{ success: true }, { success: true }],
+  };
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        throw new Error("signer must not be called for an idempotency conflict");
+      },
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, {
+      ...input,
+      question: "Changed content under the same request key",
+      idempotency_key: "request-2026-0001",
+    }),
+    (error: unknown) =>
+      error instanceof DurableDecisionCertificateError &&
+      error.code === "IDEMPOTENCY_CONFLICT",
+  );
+  assert.equal(signerCalls, 0);
+});
+
+test("DC-1 rejects malformed explicit idempotency keys before signing", async () => {
+  let signerCalls = 0;
+  const env = baseEnv({
+    DECISION_CERTIFICATE_SIGNER: {
+      fetch: async () => {
+        signerCalls += 1;
+        throw new Error("signer must not be called");
+      },
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, {
+      ...input,
+      idempotency_key: "invalid key with spaces",
+    }),
+    (error: unknown) =>
+      error instanceof DurableDecisionCertificateError &&
+      error.code === "INVALID_IDEMPOTENCY_KEY",
+  );
+  assert.equal(signerCalls, 0);
+});
