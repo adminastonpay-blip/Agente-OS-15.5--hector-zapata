@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { issueCertificate, getCertificate, persistCertificate, type DecisionCertificate } from "../src/provenance/certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
+import { recordDecision } from "../src/provenance/replay.ts";
 
 if (!globalThis.crypto) {
   Object.defineProperty(globalThis, "crypto", { value: webcrypto });
@@ -187,7 +188,6 @@ test("characterizes tenant-scoped certificate retrieval", async () => {
 });
 
 
-import { recordDecision } from "../src/provenance/replay.ts";
 
 function packagePersistenceDb(failure: "schema" | "insert" | null) {
   const writes: string[] = [];
