@@ -6,6 +6,7 @@ import {
   DurableDecisionCertificateError,
 } from "../src/provenance/durable-decision-certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
+import { canonicalJson, hashObject, sha256Hex } from "../src/provenance/hash.ts";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
@@ -224,9 +225,31 @@ test("DC-1 returns a certificate only after R2 archive and D1 finalization", asy
 
 test("DC-1 rejects reuse of an explicit idempotency key for different decision content", async () => {
   let signerCalls = 0;
+  const idempotencyKey = "request-2026-0001";
+  const evidenceHashes = await Promise.all((input.evidence ?? []).map((evidence) => hashObject(evidence)));
+  const contextHash = await hashObject({});
+  const expectedReplayKey = await sha256Hex(canonicalJson({
+    tenant: identity.tenant || "default",
+    actor: identity.actor,
+    idempotency_key: idempotencyKey,
+  }));
+  const originalRequestDigest = await hashObject({
+    tenant: identity.tenant || "default",
+    actor: identity.actor,
+    question: String(input.question).slice(0, 2000),
+    outcome: String(input.outcome).slice(0, 2000),
+    evidence_hashes: evidenceHashes,
+    policy_version: input.policy_version || "policy-v1",
+    ontology_version: input.ontology_version || "onto-v1",
+    model: input.model || "unknown",
+    agent_id: null,
+    human_approver: null,
+    constitution_id: null,
+    context_hash: contextHash,
+  });
   const existing = {
     decision_id: "dec_existing",
-    request_digest: "digest-of-original-request",
+    request_digest: originalRequestDigest,
     certificate_digest: "certificate-digest",
     payload: "{}",
     status: "ISSUED",
@@ -235,9 +258,13 @@ test("DC-1 rejects reuse of an explicit idempotency key for different decision c
     prepare(sql: string) {
       return {
         run: async () => ({ success: true }),
-        bind: (..._values: unknown[]) => ({
+        bind: (...values: unknown[]) => ({
           run: async () => ({ success: true }),
-          first: async () => sql.includes("FROM decision_certificate_issuance") ? existing : null,
+          first: async () => (
+            sql.includes("FROM decision_certificate_issuance") &&
+            values[0] === identity.tenant &&
+            values[1] === expectedReplayKey
+          ) ? existing : null,
         }),
       };
     },
@@ -256,7 +283,7 @@ test("DC-1 rejects reuse of an explicit idempotency key for different decision c
     issueDurableDecisionCertificate(env, identity, {
       ...input,
       question: "Changed content under the same request key",
-      idempotency_key: "request-2026-0001",
+      idempotency_key: idempotencyKey,
     }),
     (error: unknown) =>
       error instanceof DurableDecisionCertificateError &&
