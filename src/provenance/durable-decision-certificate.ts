@@ -253,11 +253,15 @@ async function archiveAndFinalize(
   const bucket = env.DECISION_CERTIFICATE_ARCHIVE;
   const quarantine = async () => {
     try {
-      const results = await env.DB!.batch([
+      const statements = [
         env.DB!.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
         env.DB!.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
-      ]);
-      if (!areD1WritesSuccessful(results, 2)) throw new Error("quarantine_batch_unsuccessful");
+      ];
+      if (record.package_id) {
+        statements.push(env.DB!.prepare("UPDATE durable_decision_packages SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ?").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
+      }
+      const results = await env.DB!.batch(statements);
+      if (!areD1WritesSuccessful(results, statements.length)) throw new Error("quarantine_batch_unsuccessful");
     } catch {
       throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
     }
