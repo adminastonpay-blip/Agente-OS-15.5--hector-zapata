@@ -1,6 +1,6 @@
 # ASSURANCE-01 — Evidence-to-Operation Binding
 
-**Status:** implementation contract; branch-only work in progress. Not production evidence.
+**Status:** branch-only implementation in progress; trace-correlation slice committed, not locally executed or production evidence.
 **Base:** `main` at `8b1e607c1e2fb8076980869e9b24f6f2016b451e`.
 **Branch:** `feat/assurance-01-evidence-operation-binding`.
 **Gate:** NO-GO remains active. No deployment, binding changes, migrations, or production writes.
@@ -113,3 +113,20 @@ Expected commands include `npm run check`, `npm run test:proof`, `npm run test:o
 This branch is additive. Do not edit `main`, Wrangler production bindings, secrets, D1/DO migrations, Shopify, production services, or external trust providers. Do not deploy. Do not merge. If a source contract or consumer cannot be reconciled without changing a prior invariant, stop and document the conflict.
 
 ASSURANCE-01 remains **NOT VALIDATED / NO-GO** until code, automated adversarial tests, local persistence/restart tests, independent verifier checks and human review all pass.
+
+
+## 7. Implementation progress — trace correlation slice
+
+Committed on the feature branch:
+
+- `src/index.ts` now passes the request-scoped W3C `TraceContext` into the AUPC issuer.
+- `src/routes/proof.ts` forwards the trace ID and request span ID to the private proof-source lookup.
+- When trace context is present, the issuer requires the trusted source response to echo the exact correlation tuple; missing, malformed, or mismatched correlation is rejected with `409 proof_trace_correlation_missing_or_mismatched`.
+- The signed payload carries `schema_version: 1.1.0` and the trace/request-span tuple. Calls without trace context retain the historical 1.0.0 payload path for compatibility.
+- `tests/proof-issue.test.mts` now includes positive signature/correlation coverage and a mismatch fail-closed case.
+
+This slice does **not** yet prove that the production proof-source service persists or independently binds the correlation tuple to the operation. The production source is a private service binding and no implementation for it is present in the inspected repository; the local P1 proof source is test-only. The route therefore fails closed unless the configured trusted source returns the exact tuple.
+
+The signed approval JWT is also not yet re-verified at the reusable proof-issuer boundary. The existing route still consumes the source's `human_approval` assertion; this is a remaining critical acceptance gap and must be closed before review/validation. No local test command was executed in this environment because no repository checkout/terminal execution session is available through the connected GitHub interface. GitHub CI has not yet been triggered for this branch.
+
+**Current result:** trace propagation and signed payload binding implemented in branch; end-to-end source persistence, JWT provenance, Miniflare restart/tamper/tenant tests, and CI remain pending. NO-GO.
