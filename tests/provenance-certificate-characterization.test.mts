@@ -298,7 +298,8 @@ test("returns a decision package only after both authoritative D1 writes succeed
         question: "Synthetic successful package persistence",
         outcome: "Synthetic outcome",
         run_model: false,
-      }
+      },
+      "atomic"
     );
     assert.ok(pkg.package_id.startsWith("pkg_"));
     assert.equal(mock.writes.filter((sql) => sql.includes("decision_packages")).length, 2);
