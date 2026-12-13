@@ -406,7 +406,7 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
     const issuerLifecycle = await handleIssuerLifecycle(path, req, env, identity, json);
     if (issuerLifecycle) return issuerLifecycle;
 
-    const proofIssue = await handleProofIssue(path, req, env, identity, json);
+    const proofIssue = await handleProofIssue(path, req, env, identity, json, traceContext);
     if (proofIssue) return proofIssue;
 
     const proofVerify = await handleProofVerify(path, req, env, json);
