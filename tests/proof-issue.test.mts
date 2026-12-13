@@ -194,3 +194,58 @@ test("never labels simulation as executed and requires adapter evidence for exec
     env, identity, json);
   assert.equal(result?.status, 409);
 });
+
+
+test("binds W3C trace and request span into the signed 1.1.0 operation evidence", async () => {
+  const { env, source, publicKey } = await makeEnv();
+  const traceContext = {
+    traceId: "1234567890abcdef1234567890abcdef",
+    spanId: "1234567890abcdef",
+    parentSpanId: null,
+    traceparent: "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01",
+  };
+  let sourceLookup: any;
+  source.fetch = async (_url: string, init: RequestInit) => {
+    sourceLookup = JSON.parse(String(init.body));
+    return response({ ...record, correlation: sourceLookup.correlation });
+  };
+  const result = await handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, identity, json, traceContext,
+  );
+  assert.equal(result?.status, 201);
+  const body = await result!.json<any>();
+  assert.equal(await verifyAttestation(body.receipt, publicKey), true);
+  assert.equal(sourceLookup.correlation.trace_id, traceContext.traceId);
+  assert.equal(sourceLookup.correlation.request_span_id, traceContext.spanId);
+  assert.equal(body.receipt.payload.schema_version, "1.1.0");
+  assert.deepEqual(body.receipt.payload.correlation, {
+    trace_id: traceContext.traceId,
+    request_span_id: traceContext.spanId,
+  });
+});
+
+test("fails closed when trusted proof source does not bind the request trace", async () => {
+  const { env, source } = await makeEnv();
+  source.fetch = async () => response({
+    ...record,
+    correlation: {
+      trace_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      request_span_id: "bbbbbbbbbbbbbbbb",
+    },
+  });
+  const traceContext = {
+    traceId: "1234567890abcdef1234567890abcdef",
+    spanId: "1234567890abcdef",
+    parentSpanId: null,
+    traceparent: "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01",
+  };
+  const result = await handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, identity, json, traceContext,
+  );
+  assert.equal(result?.status, 409);
+  assert.equal((await result!.json<any>()).error, "proof_trace_correlation_missing_or_mismatched");
+});
