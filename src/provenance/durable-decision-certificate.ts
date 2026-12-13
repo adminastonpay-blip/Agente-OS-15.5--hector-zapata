@@ -54,6 +54,7 @@ export class DurableDecisionCertificateError extends Error {
       | "D1_UNAVAILABLE"
       | "D1_PERSISTENCE_FAILED"
       | "IDEMPOTENCY_CONFLICT"
+      | "INVALID_IDEMPOTENCY_KEY"
       | "ARCHIVE_UNAVAILABLE"
       | "ARCHIVE_INTEGRITY_MISMATCH"
       | "ISSUANCE_NOT_COMPLETE",
@@ -307,6 +308,8 @@ export async function issueDurableDecisionCertificate(
     human_approver?: string | null;
     constitution_id?: string | null;
     context?: Record<string, unknown>;
+    /** Caller-provided retry identity; scoped to the authenticated tenant and actor. */
+    idempotency_key?: string;
   },
 ): Promise<DurableDecisionCertificate> {
   if (!env.DB) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
@@ -323,7 +326,23 @@ export async function issueDurableDecisionCertificate(
   const contextHash = await hashObject(context);
   const policyVersion = input.policy_version || "policy-v1";
   const model = input.model || env.CHAT_MODEL || "unknown";
-  const replayKey = await sha256Hex(`${inputHash}:${contextHash}:${policyVersion}:${model}`);
+  const suppliedIdempotencyKey = input.idempotency_key;
+  if (
+    suppliedIdempotencyKey !== undefined &&
+    (typeof suppliedIdempotencyKey !== "string" ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(suppliedIdempotencyKey))
+  ) {
+    throw new DurableDecisionCertificateError("INVALID_IDEMPOTENCY_KEY");
+  }
+  // Explicit request identity is stable across retries, while the request digest
+  // below detects reuse of that identity with different decision content.
+  const replayKey = suppliedIdempotencyKey
+    ? await sha256Hex(canonicalJson({
+        tenant,
+        actor: identity.actor,
+        idempotency_key: suppliedIdempotencyKey,
+      }))
+    : await sha256Hex(`${inputHash}:${contextHash}:${policyVersion}:${model}`);
   const requestDigest = await hashObject({
     tenant, actor: identity.actor, question: String(input.question).slice(0, 2000),
     outcome: String(input.outcome).slice(0, 2000), evidence_hashes: evidenceHashes,
