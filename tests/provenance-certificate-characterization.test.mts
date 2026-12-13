@@ -255,7 +255,8 @@ test("fails closed: decision is not returned when package D1 schema initializati
           question: "Synthetic package persistence schema failure",
           outcome: "Synthetic outcome",
           run_model: false,
-        }
+        },
+        "atomic"
       ),
       /DecisionPackage and DecisionCertificate persistence failed; issuance denied/
     );
@@ -275,7 +276,8 @@ test("fails closed: decision is not returned when package D1 insert reports succ
           question: "Synthetic package persistence insert failure",
           outcome: "Synthetic outcome",
           run_model: false,
-        }
+        },
+        "atomic"
       ),
       /DecisionPackage and DecisionCertificate persistence failed; issuance denied/
     );
