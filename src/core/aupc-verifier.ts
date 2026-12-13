@@ -60,7 +60,8 @@ export interface AupcVerificationResult {
     | "key_revocation_time_ambiguous"
     | "signature_invalid"
     | "receipt_tenant_mismatch"
-    | "verification_dependency_unavailable";
+    | "verification_dependency_unavailable"
+    | "operation_correlation_unavailable";
   limitations: string[];
 }
 
@@ -147,10 +148,18 @@ export async function verifyAupcReceipt(
   const payload = envelope.payload as unknown as Record<string, unknown>;
   if (typeof receipt.tenant_id !== "string" || !receipt.tenant_id ||
       payload.receipt_type !== "ASTON_AUPC" ||
-      payload.schema_version !== "1.0.0" ||
+      !["1.0.0", "1.1.0"].includes(String(payload.schema_version)) ||
       payload.receipt_id !== receiptId ||
       payload.tenant_id !== receipt.tenant_id) {
     return result(receiptId, "INVALID", "receipt_id_mismatch");
+  }
+  if (payload.schema_version === "1.1.0") {
+    const correlation = payload.correlation as Record<string, unknown> | undefined;
+    if (!correlation ||
+        typeof correlation.trace_id !== "string" || !/^[a-f0-9]{32}$/.test(correlation.trace_id) ||
+        typeof correlation.request_span_id !== "string" || !/^[a-f0-9]{16}$/.test(correlation.request_span_id)) {
+      return result(receiptId, "INDETERMINATE", "operation_correlation_unavailable");
+    }
   }
 
   let key: AupcPublicKeyRecord | null;
