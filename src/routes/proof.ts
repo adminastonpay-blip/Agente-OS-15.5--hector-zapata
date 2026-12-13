@@ -1,4 +1,5 @@
 import type { Env, Identity } from "../types";
+import type { TraceContext } from "../observability/request-span";
 import {
   importEd25519PrivateKey,
   signAttestation,
@@ -24,6 +25,7 @@ interface TrustedProofRecord {
   outcome: "simulated" | "succeeded" | "failed" | "unknown";
   evidence_digest: string;
   evidence_refs: string[];
+  correlation?: { trace_id: string; request_span_id: string };
 }
 
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -55,7 +57,10 @@ function validRecord(value: unknown): value is TrustedProofRecord {
     ["simulated", "succeeded", "failed", "unknown"].includes(String(r.outcome)) &&
     typeof r.evidence_digest === "string" && DIGEST.test(r.evidence_digest) &&
     Array.isArray(r.evidence_refs) && r.evidence_refs.length <= 64 &&
-    r.evidence_refs.every((ref) => typeof ref === "string" && ID.test(ref));
+    r.evidence_refs.every((ref) => typeof ref === "string" && ID.test(ref)) &&
+    (r.correlation === undefined || (!!r.correlation &&
+      typeof r.correlation.trace_id === "string" && /^[a-f0-9]{32}$/.test(r.correlation.trace_id) &&
+      typeof r.correlation.request_span_id === "string" && /^[a-f0-9]{16}$/.test(r.correlation.request_span_id)));
 }
 
 /**
@@ -69,6 +74,7 @@ export async function handleProofIssue(
   env: Env,
   identity: Identity,
   json: (data: unknown, status?: number) => Response,
+  traceContext?: TraceContext,
 ): Promise<Response | null> {
   if (path !== "/v1/proof/issue") return null;
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -105,6 +111,10 @@ export async function handleProofIssue(
         operation_id: request.operation_id,
         tenant_id: identity.tenant,
         actor_id: identity.actor,
+        ...(traceContext ? { correlation: {
+          trace_id: traceContext.traceId,
+          request_span_id: traceContext.spanId,
+        } } : {}),
       }),
     });
   } catch {
@@ -122,6 +132,11 @@ export async function handleProofIssue(
   if (record.tenant_id !== identity.tenant || record.actor_id !== identity.actor ||
       record.operation_id !== request.operation_id) {
     return json({ ok: false, error: "proof_record_identity_mismatch" }, 403);
+  }
+  if (traceContext && (!record.correlation ||
+      record.correlation.trace_id !== traceContext.traceId ||
+      record.correlation.request_span_id !== traceContext.spanId)) {
+    return json({ ok: false, error: "proof_trace_correlation_missing_or_mismatched" }, 409);
   }
   if (record.approval_required && record.human_approval !== "verified") {
     return json({ ok: false, error: "human_approval_required" }, 403);
@@ -148,7 +163,11 @@ export async function handleProofIssue(
     const receiptId = crypto.randomUUID();
     const payload: JsonValue = {
       receipt_type: "ASTON_AUPC",
-      schema_version: "1.0.0",
+      schema_version: traceContext ? "1.1.0" : "1.0.0",
+      ...(traceContext ? { correlation: {
+        trace_id: record.correlation!.trace_id,
+        request_span_id: record.correlation!.request_span_id,
+      } } : {}),
       receipt_id: receiptId,
       issuer: "ASTON_OS",
       tenant_id: record.tenant_id,
