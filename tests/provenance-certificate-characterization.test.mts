@@ -193,6 +193,7 @@ function packagePersistenceDb(failure: "schema" | "insert" | null) {
   const writes: string[] = [];
   let batchCalls = 0;
   let batchStatementCount = 0;
+  let committedStatements = 0;
   const DB = {
     prepare(sql: string) {
       writes.push(sql);
@@ -214,10 +215,11 @@ function packagePersistenceDb(failure: "schema" | "insert" | null) {
       if (failure === "insert") {
         return [{ success: true }, { success: false }];
       }
+      committedStatements += statements.length;
       return [{ success: true }, { success: true }];
     },
   };
-  return { DB, writes, get batchCalls() { return batchCalls; }, get batchStatementCount() { return batchStatementCount; } };
+  return { DB, writes, get batchCalls() { return batchCalls; }, get batchStatementCount() { return batchStatementCount; }, get committedStatements() { return committedStatements; } };
 }
 
 async function withSyntheticMlDsaSigner<T>(run: () => Promise<T>): Promise<T> {
@@ -275,11 +277,12 @@ test("fails closed: decision is not returned when package D1 insert reports succ
           run_model: false,
         }
       ),
-      /DecisionPackage persistence failed; issuance denied/
+      /DecisionPackage and DecisionCertificate persistence failed; issuance denied/
     );
     assert.equal(mock.writes.filter((sql) => sql.includes("decision_packages")).length, 2);
     assert.equal(mock.batchCalls, 1);
     assert.equal(mock.batchStatementCount, 2);
+    assert.equal(mock.committedStatements, 0);
   });
 });
 
@@ -300,5 +303,6 @@ test("returns a decision package only after both authoritative D1 writes succeed
     assert.equal(mock.batchCalls, 1);
     assert.equal(mock.batchStatementCount, 2);
     assert.equal(mock.writes.filter((sql) => sql.includes("decision_certificates")).length, 2);
+    assert.equal(mock.committedStatements, 2);
   });
 });
