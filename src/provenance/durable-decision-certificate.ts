@@ -63,6 +63,17 @@ export class DurableDecisionCertificateError extends Error {
   }
 }
 
+/** D1 may resolve a write with a result object; resolution alone is not proof of success. */
+function isD1WriteSuccessful(result: unknown): boolean {
+  return typeof result === "object" && result !== null &&
+    "success" in result && (result as { success?: unknown }).success === true;
+}
+
+function areD1WritesSuccessful(results: unknown, expectedCount: number): boolean {
+  return Array.isArray(results) && results.length === expectedCount &&
+    results.every(isD1WriteSuccessful);
+}
+
 type SignerResponse = {
   issuer_id: string;
   key_id: string;
@@ -172,7 +183,7 @@ async function requestSignature(
 async function ensureSchema(env: Env): Promise<void> {
   if (!env.DB) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
   try {
-    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_issuance (
+    const issuanceSchema = await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_issuance (
       decision_id TEXT PRIMARY KEY,
       tenant TEXT NOT NULL,
       replay_key TEXT NOT NULL,
@@ -184,7 +195,8 @@ async function ensureSchema(env: Env): Promise<void> {
       updated_at INTEGER NOT NULL,
       UNIQUE (tenant, replay_key)
     )`).run();
-    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_outbox (
+    if (!isD1WriteSuccessful(issuanceSchema)) throw new Error("issuance_schema_write_unsuccessful");
+    const outboxSchema = await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_outbox (
       outbox_id TEXT PRIMARY KEY,
       decision_id TEXT NOT NULL,
       tenant TEXT NOT NULL,
@@ -197,6 +209,7 @@ async function ensureSchema(env: Env): Promise<void> {
       updated_at INTEGER NOT NULL,
       UNIQUE (tenant, decision_id)
     )`).run();
+    if (!isD1WriteSuccessful(outboxSchema)) throw new Error("outbox_schema_write_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -227,10 +240,11 @@ async function archiveAndFinalize(
   const bucket = env.DECISION_CERTIFICATE_ARCHIVE;
   const quarantine = async () => {
     try {
-      await env.DB!.batch([
+      const results = await env.DB!.batch([
         env.DB!.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
         env.DB!.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
       ]);
+      if (!areD1WritesSuccessful(results, 2)) throw new Error("quarantine_batch_unsuccessful");
     } catch {
       throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
     }
@@ -264,10 +278,11 @@ async function archiveAndFinalize(
   }
 
   try {
-    await env.DB.batch([
+    const results = await env.DB.batch([
       env.DB.prepare("UPDATE decision_certificate_issuance SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id),
       env.DB.prepare("UPDATE decision_certificate_outbox SET status = 'DELIVERED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'PENDING'").bind(Date.now(), record.tenant, record.decision_id),
     ]);
+    if (!areD1WritesSuccessful(results, 2)) throw new Error("finalize_batch_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -367,7 +382,7 @@ export async function issueDurableDecisionCertificate(
   const now = Date.now();
 
   try {
-    await env.DB.batch([
+    const results = await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO decision_certificate_issuance (decision_id, tenant, replay_key, request_digest, certificate_digest, payload, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'ARCHIVE_PENDING', ?, ?)",
       ).bind(decisionId, tenant, replayKey, requestDigest, certificateDigest, payload, now, now),
@@ -375,6 +390,7 @@ export async function issueDurableDecisionCertificate(
         "INSERT INTO decision_certificate_outbox (outbox_id, decision_id, tenant, object_key, certificate_digest, status, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?)",
       ).bind(crypto.randomUUID(), decisionId, tenant, objectKey, certificateDigest, now, now),
     ]);
+    if (!areD1WritesSuccessful(results, 2)) throw new Error("issuance_batch_unsuccessful");
   } catch {
     const raced = await readIssuance(env, tenant, replayKey);
     if (raced && raced.request_digest === requestDigest && raced.status === "ISSUED") {
