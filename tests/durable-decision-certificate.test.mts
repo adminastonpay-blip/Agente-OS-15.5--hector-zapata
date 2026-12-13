@@ -38,8 +38,14 @@ function signer(identity: { issuer_id?: string; key_id?: string } = {}): Fetcher
   } as unknown as Fetcher;
 }
 
-function database(options: { failSchema?: boolean; failBatch?: boolean } = {}) {
+function database(options: {
+  failSchema?: boolean;
+  failSchemaResult?: boolean;
+  failBatch?: boolean;
+  failBatchResultAt?: number;
+} = {}) {
   const calls: string[] = [];
+  let batchCalls = 0;
   const DB = {
     prepare(sql: string) {
       calls.push(sql);
@@ -47,19 +53,25 @@ function database(options: { failSchema?: boolean; failBatch?: boolean } = {}) {
         bind: (..._values: unknown[]) => ({
           run: async () => {
             if (options.failSchema && sql.startsWith("CREATE TABLE")) throw new Error("D1 unavailable");
+            if (options.failSchemaResult && sql.startsWith("CREATE TABLE")) return { success: false };
             return { success: true };
           },
           first: async () => null,
         }),
         run: async () => {
           if (options.failSchema && sql.startsWith("CREATE TABLE")) throw new Error("D1 unavailable");
+          if (options.failSchemaResult && sql.startsWith("CREATE TABLE")) return { success: false };
           return { success: true };
         },
         first: async () => null,
       };
     },
     batch: async (_statements: unknown[]) => {
+      batchCalls += 1;
       if (options.failBatch) throw new Error("D1 batch failed");
+      if (options.failBatchResultAt === batchCalls) {
+        return [{ success: false }, { success: true }];
+      }
       return [{ success: true }, { success: true }];
     },
   };
@@ -127,8 +139,35 @@ test("DC-1 denies issuance when D1 schema/persistence is unavailable", async () 
   );
 });
 
+test("DC-1 denies issuance when D1 schema write resolves with success=false", async () => {
+  const { DB } = database({ failSchemaResult: true });
+  const env = baseEnv({ DB });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_PERSISTENCE_FAILED",
+  );
+});
+
 test("DC-1 denies issuance when the atomic D1 certificate/outbox batch fails", async () => {
   const { DB } = database({ failBatch: true });
+  const env = baseEnv({ DB });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_PERSISTENCE_FAILED",
+  );
+});
+
+test("DC-1 denies issuance when the D1 insert batch resolves with a failed result", async () => {
+  const { DB } = database({ failBatchResultAt: 1 });
+  const env = baseEnv({ DB });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_PERSISTENCE_FAILED",
+  );
+});
+
+test("DC-1 denies issuance when the D1 finalization batch resolves with a failed result", async () => {
+  const { DB } = database({ failBatchResultAt: 2 });
   const env = baseEnv({ DB });
   await assert.rejects(
     issueDurableDecisionCertificate(env, identity, input),
