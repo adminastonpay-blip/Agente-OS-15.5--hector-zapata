@@ -80,12 +80,21 @@ function database(options: {
 
 function baseEnv(overrides: Record<string, unknown> = {}) {
   const { DB } = database();
+  const archivedObjects = new Map<string, string>();
   return {
     DB,
     DECISION_CERTIFICATE_SIGNER: signer(),
     DECISION_CERTIFICATE_ARCHIVE: {
-      get: async () => null,
-      put: async () => ({ key: "archive-object" }),
+      get: async (key: string) => {
+        const value = archivedObjects.get(key);
+        return value === undefined
+          ? null
+          : { arrayBuffer: async () => new TextEncoder().encode(value).buffer };
+      },
+      put: async (key: string, value: string) => {
+        archivedObjects.set(key, value);
+        return { key };
+      },
     },
     DECISION_CERTIFICATE_ISSUER_ID: "aston.issuer.test",
     DECISION_CERTIFICATE_KEY_ID: "key-dc1-test-01",
