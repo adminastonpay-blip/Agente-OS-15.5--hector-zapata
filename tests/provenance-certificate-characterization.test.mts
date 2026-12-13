@@ -185,3 +185,105 @@ test("characterizes tenant-scoped certificate retrieval", async () => {
   assert.deepEqual(bound, ["dec_characterization", "tenant-a"]);
   assert.equal(result?.decision_id, "dec_characterization");
 });
+
+
+import { recordDecision } from "../src/provenance/replay.ts";
+
+function packagePersistenceDb(failure: "schema" | "insert" | null) {
+  const writes: string[] = [];
+  const DB = {
+    prepare(sql: string) {
+      writes.push(sql);
+      const isPackageWrite = sql.includes("decision_packages");
+      const isSchema = sql.includes("CREATE TABLE");
+      return {
+        run: async () => ({
+          success: !(isPackageWrite && isSchema && failure === "schema"),
+        }),
+        bind: (..._values: unknown[]) => ({
+          run: async () => ({
+            success: !(isPackageWrite && !isSchema && failure === "insert"),
+          }),
+        }),
+      };
+    },
+  };
+  return { DB, writes };
+}
+
+async function withSyntheticMlDsaSigner<T>(run: () => Promise<T>): Promise<T> {
+  const originalGenerateKey = crypto.subtle.generateKey.bind(crypto.subtle);
+  const originalSign = crypto.subtle.sign.bind(crypto.subtle);
+  try {
+    crypto.subtle.generateKey = (async (algorithm: AlgorithmIdentifier) => {
+      if (algorithm === "ML-DSA-65") {
+        return {
+          publicKey: {} as CryptoKey,
+          privateKey: {} as CryptoKey,
+        } as CryptoKeyPair;
+      }
+      throw new Error("Synthetic test: optional KEM unavailable");
+    }) as typeof crypto.subtle.generateKey;
+    crypto.subtle.sign = (async () =>
+      new Uint8Array([1, 2, 3, 4]).buffer) as typeof crypto.subtle.sign;
+    return await run();
+  } finally {
+    crypto.subtle.generateKey = originalGenerateKey;
+    crypto.subtle.sign = originalSign;
+  }
+}
+
+test("fails closed: decision is not returned when package D1 schema initialization reports success:false", async () => {
+  await withSyntheticMlDsaSigner(async () => {
+    const mock = packagePersistenceDb("schema");
+    await assert.rejects(
+      recordDecision(
+        { DB: mock.DB } as unknown as Env,
+        identity,
+        {
+          question: "Synthetic package persistence schema failure",
+          outcome: "Synthetic outcome",
+          run_model: false,
+        }
+      ),
+      /DecisionPackage persistence failed; issuance denied/
+    );
+    assert.equal(mock.writes.filter((sql) => sql.includes("decision_packages")).length, 1);
+  });
+});
+
+test("fails closed: decision is not returned when package D1 insert reports success:false", async () => {
+  await withSyntheticMlDsaSigner(async () => {
+    const mock = packagePersistenceDb("insert");
+    await assert.rejects(
+      recordDecision(
+        { DB: mock.DB } as unknown as Env,
+        identity,
+        {
+          question: "Synthetic package persistence insert failure",
+          outcome: "Synthetic outcome",
+          run_model: false,
+        }
+      ),
+      /DecisionPackage persistence failed; issuance denied/
+    );
+    assert.equal(mock.writes.filter((sql) => sql.includes("decision_packages")).length, 2);
+  });
+});
+
+test("returns a decision package only after both authoritative D1 writes succeed", async () => {
+  await withSyntheticMlDsaSigner(async () => {
+    const mock = packagePersistenceDb(null);
+    const pkg = await recordDecision(
+      { DB: mock.DB } as unknown as Env,
+      identity,
+      {
+        question: "Synthetic successful package persistence",
+        outcome: "Synthetic outcome",
+        run_model: false,
+      }
+    );
+    assert.ok(pkg.package_id.startsWith("pkg_"));
+    assert.equal(mock.writes.filter((sql) => sql.includes("decision_packages")).length, 2);
+  });
+});
