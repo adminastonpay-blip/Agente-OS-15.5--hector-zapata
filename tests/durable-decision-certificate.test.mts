@@ -220,3 +220,141 @@ test("DC-1 returns a certificate only after R2 archive and D1 finalization", asy
   assert.equal(certificate.signature.length, 88);
   assert.ok(archived.includes(certificate.decision_id));
 });
+
+
+function idempotencyDatabase() {
+  const state: { issuance: Record<string, any> | null; outbox: Record<string, any> | null } = {
+    issuance: null,
+    outbox: null,
+  };
+  const DB = {
+    prepare(sql: string) {
+      return {
+        sql,
+        bind(...values: unknown[]) {
+          return {
+            sql,
+            values,
+            run: async () => ({ success: true }),
+            first: async () => {
+              if (sql.includes("FROM decision_certificate_issuance")) {
+                const [tenant, replayKey] = values as string[];
+                return state.issuance?.tenant === tenant && state.issuance?.replay_key === replayKey
+                  ? state.issuance
+                  : null;
+              }
+              if (sql.includes("FROM decision_certificate_outbox")) {
+                const [tenant, decisionId] = values as string[];
+                return state.outbox?.tenant === tenant && state.outbox?.decision_id === decisionId
+                  ? { object_key: state.outbox.object_key }
+                  : null;
+              }
+              return null;
+            },
+          };
+        },
+        run: async () => ({ success: true }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: Array<{ sql: string; values: unknown[] }>) => {
+      for (const statement of statements) {
+        if (statement.sql.includes("INSERT INTO decision_certificate_issuance")) {
+          const [decision_id, tenant, replay_key, request_digest, certificate_digest, payload, created_at, updated_at] = statement.values;
+          if (state.issuance) return [{ success: false }, { success: false }];
+          state.issuance = {
+            decision_id, tenant, replay_key, request_digest, certificate_digest, payload,
+            status: "ARCHIVE_PENDING", created_at, updated_at,
+          };
+        } else if (statement.sql.includes("INSERT INTO decision_certificate_outbox")) {
+          const [outbox_id, decision_id, tenant, object_key, certificate_digest, _status, _attempts, created_at, updated_at] = statement.values;
+          state.outbox = {
+            outbox_id, decision_id, tenant, object_key, certificate_digest,
+            status: "PENDING", attempts: 0, created_at, updated_at,
+          };
+        } else if (statement.sql.includes("UPDATE decision_certificate_issuance")) {
+          if (state.issuance) state.issuance.status = "ISSUED";
+        } else if (statement.sql.includes("UPDATE decision_certificate_outbox")) {
+          if (state.outbox) state.outbox.status = "DELIVERED";
+        }
+      }
+      return statements.map(() => ({ success: true }));
+    },
+  };
+  return { DB, state };
+}
+
+function countedSigner(counter: { calls: number }): Fetcher {
+  return {
+    fetch: async (request: Request) => {
+      counter.calls += 1;
+      const body = await request.json() as { payload_b64: string };
+      const payload = Uint8Array.from(atob(body.payload_b64), (char) => char.charCodeAt(0));
+      const signed = await crypto.subtle.sign({ name: "Ed25519" }, testKeys.privateKey, payload);
+      const signature = btoa(String.fromCharCode(...new Uint8Array(signed)));
+      return new Response(JSON.stringify({
+        issuer_id: "aston.issuer.test",
+        key_id: "key-dc1-test-01",
+        algorithm: "Ed25519",
+        signature_b64: signature,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  } as unknown as Fetcher;
+}
+
+
+test("DC-1 idempotent retry returns the original certificate without signing again", async () => {
+  const { DB } = idempotencyDatabase();
+  const counter = { calls: 0 };
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedSigner(counter) });
+  const first = await issueDurableDecisionCertificate(env, identity, input);
+  const retry = await issueDurableDecisionCertificate(env, identity, input);
+  assert.equal(retry.decision_id, first.decision_id);
+  assert.equal(retry.signature, first.signature);
+  assert.equal(counter.calls, 1);
+});
+
+test("DC-1 rejects reuse of an idempotency replay key with a different request digest", async () => {
+  const { DB } = idempotencyDatabase();
+  const counter = { calls: 0 };
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedSigner(counter) });
+  await issueDurableDecisionCertificate(env, identity, input);
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, { ...input, human_approver: "different-approver" }),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "IDEMPOTENCY_CONFLICT",
+  );
+  assert.equal(counter.calls, 1);
+});
+
+test("DC-1 retry recovers ARCHIVE_PENDING issuance without creating a second certificate", async () => {
+  const { DB } = idempotencyDatabase();
+  const counter = { calls: 0 };
+  const firstEnv = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: countedSigner(counter),
+    DECISION_CERTIFICATE_ARCHIVE: { get: async () => { throw new Error("synthetic archive outage"); } },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(firstEnv, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ARCHIVE_UNAVAILABLE",
+  );
+
+  let archived = "";
+  const retryEnv = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: countedSigner(counter),
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async () => archived
+        ? { arrayBuffer: async () => new TextEncoder().encode(archived).buffer }
+        : null,
+      put: async (_key: string, value: string) => {
+        archived = value;
+        return { key: _key };
+      },
+    },
+  });
+  const recovered = await issueDurableDecisionCertificate(retryEnv, identity, input);
+  assert.equal(recovered.crypto_profile, "DC-1");
+  assert.equal(counter.calls, 1);
+  assert.ok(archived.includes(recovered.decision_id));
+});
