@@ -175,28 +175,48 @@ export async function replayDecision(
   }
 }
 
-async function persistPackage(env: Env, pkg: DecisionPackage) {
-  if (env.DB) {
-    try {
-      await env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS decision_packages (
-          id TEXT PRIMARY KEY,
-          tenant TEXT,
-          package_hash TEXT,
-          payload TEXT,
-          created_at INTEGER
-        )`
-      ).run();
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO decision_packages (id, tenant, package_hash, payload, created_at)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-        .bind(pkg.package_id, pkg.tenant, pkg.package_hash, JSON.stringify(pkg), pkg.created_at)
-        .run();
-    } catch (e) {
-      console.error("[PKG_PERSIST]", String(e));
-    }
+function isD1WriteSuccessful(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    "success" in result &&
+    (result as { success?: unknown }).success === true
+  );
+}
+
+async function persistPackage(env: Env, pkg: DecisionPackage): Promise<void> {
+  if (!env.DB) {
+    throw new Error("DecisionPackage persistence failed; authoritative D1 store unavailable");
   }
+
+  try {
+    const schemaResult: unknown = await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS decision_packages (
+        id TEXT PRIMARY KEY,
+        tenant TEXT,
+        package_hash TEXT,
+        payload TEXT,
+        created_at INTEGER
+      )`
+    ).run();
+    if (!isD1WriteSuccessful(schemaResult)) {
+      throw new Error("DecisionPackage schema initialization was not successful");
+    }
+
+    const insertResult: unknown = await env.DB.prepare(
+      `INSERT OR REPLACE INTO decision_packages (id, tenant, package_hash, payload, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind(pkg.package_id, pkg.tenant, pkg.package_hash, JSON.stringify(pkg), pkg.created_at)
+      .run();
+    if (!isD1WriteSuccessful(insertResult)) {
+      throw new Error("DecisionPackage insert was not successful");
+    }
+  } catch {
+    throw new Error("DecisionPackage persistence failed; issuance denied");
+  }
+
+  // D1 is authoritative. JOURNAL remains a best-effort secondary archive.
   if (env.JOURNAL) {
     try {
       await env.JOURNAL.put(
@@ -205,7 +225,7 @@ async function persistPackage(env: Env, pkg: DecisionPackage) {
         { httpMetadata: { contentType: "application/json" } }
       );
     } catch {
-      /* optional */
+      /* Best-effort secondary archive; D1 remains authoritative. */
     }
   }
 }
