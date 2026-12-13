@@ -75,6 +75,16 @@ function areD1WritesSuccessful(results: unknown, expectedCount: number): boolean
     results.every(isD1WriteSuccessful);
 }
 
+/** D1 can report success=true even when a guarded UPDATE matched no rows. */
+function areD1RowsAffectedExactlyOnce(results: unknown, expectedCount: number): boolean {
+  return Array.isArray(results) && results.length === expectedCount &&
+    results.every((result) => {
+      if (!isD1WriteSuccessful(result)) return false;
+      const meta = (result as { meta?: { changes?: unknown } }).meta;
+      return typeof meta?.changes === "number" && meta.changes === 1;
+    });
+}
+
 type SignerResponse = {
   issuer_id: string;
   key_id: string;
@@ -274,7 +284,7 @@ async function archiveAndFinalize(
         statements.push(env.DB!.prepare("UPDATE durable_decision_packages SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ?").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
       }
       const results = await env.DB!.batch(statements);
-      if (!areD1WritesSuccessful(results, statements.length)) throw new Error("quarantine_batch_unsuccessful");
+      if (!areD1RowsAffectedExactlyOnce(results, statements.length)) throw new Error("quarantine_batch_unsuccessful");
     } catch {
       throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
     }
@@ -317,7 +327,7 @@ async function archiveAndFinalize(
       statements.push(env.DB.prepare("UPDATE durable_decision_packages SET status = 'ISSUED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND package_id = ? AND status = 'ARCHIVE_PENDING'").bind(Date.now(), record.tenant, record.decision_id, record.package_id));
     }
     const results = await env.DB.batch(statements);
-    if (!areD1WritesSuccessful(results, statements.length)) throw new Error("finalize_batch_unsuccessful");
+    if (!areD1RowsAffectedExactlyOnce(results, statements.length)) throw new Error("finalize_batch_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -492,7 +502,7 @@ export async function issueDurableDecisionCertificate(
       ).bind(input.package.package_id, tenant, decisionId, input.package.package_hash, durablePackagePayload, now, now));
     }
     const results = await env.DB.batch(statements);
-    if (!areD1WritesSuccessful(results, statements.length)) throw new Error("issuance_batch_unsuccessful");
+    if (!areD1RowsAffectedExactlyOnce(results, statements.length)) throw new Error("issuance_batch_unsuccessful");
   } catch {
     const raced = await readIssuance(env, tenant, replayKey);
     if (raced && raced.request_digest === requestDigest && raced.status === "ISSUED") {

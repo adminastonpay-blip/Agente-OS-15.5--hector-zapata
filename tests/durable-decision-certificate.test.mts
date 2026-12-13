@@ -45,6 +45,7 @@ function database(options: {
   failSchemaResult?: boolean;
   failBatch?: boolean;
   failBatchResultAt?: number;
+  zeroBatchChangesAt?: number;
 } = {}) {
   const calls: string[] = [];
   let batchCalls = 0;
@@ -71,9 +72,12 @@ function database(options: {
     batch: async (statements: unknown[]) => {
       batchCalls += 1;
       if (options.failBatch) throw new Error("D1 batch failed");
-      const results = statements.map(() => ({ success: true }));
+      const results = statements.map(() => ({ success: true, meta: { changes: 1 } }));
       if (options.failBatchResultAt === batchCalls && results.length) {
-        results[0] = { success: false };
+        results[0] = { success: false, meta: { changes: 0 } };
+      }
+      if (options.zeroBatchChangesAt === batchCalls && results.length) {
+        results[0] = { success: true, meta: { changes: 0 } };
       }
       return results;
     },
@@ -270,7 +274,7 @@ test("DC-1 rejects reuse of an explicit idempotency key for different decision c
         }),
       };
     },
-    batch: async () => [{ success: true }, { success: true }],
+    batch: async () => [{ success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }],
   };
   const env = baseEnv({
     DB,
@@ -335,7 +339,7 @@ test("DC-1 commits the Provenance package with issuance and outbox, then finaliz
     },
     batch: async (statements: unknown[]) => {
       batches.push(statements.length);
-      return statements.map(() => ({ success: true }));
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
     },
   };
   const env = baseEnv({
@@ -440,7 +444,7 @@ test("DC-1 reserves the idempotency key before signing and blocks a retry after 
         first: async () => null,
       };
     },
-    batch: async (statements: unknown[]) => statements.map(() => ({ success: true })),
+    batch: async (statements: unknown[]) => statements.map(() => ({ success: true, meta: { changes: 1 } })),
   };
   const env = baseEnv({
     DB,
@@ -463,4 +467,21 @@ test("DC-1 reserves the idempotency key before signing and blocks a retry after 
     (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ISSUANCE_NOT_COMPLETE",
   );
   assert.equal(signerCalls, 1);
+});
+
+
+test("DC-1 refuses to finalize when D1 reports success but a guarded row update changed zero rows", async () => {
+  const { DB } = database({ zeroBatchChangesAt: 2 });
+  let archived = "";
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async () => archived ? { arrayBuffer: async () => new TextEncoder().encode(archived).buffer } : null,
+      put: async (_key: string, value: string) => { archived = value; return { key: _key }; },
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, { ...input, idempotency_key: "zero-row-finalize-test" }),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_PERSISTENCE_FAILED",
+  );
 });
