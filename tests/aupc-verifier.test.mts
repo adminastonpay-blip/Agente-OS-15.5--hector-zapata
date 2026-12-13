@@ -22,7 +22,7 @@ const timestampAt = "2026-12-04T12:01:00.000Z";
 const b64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/[+]/g, "-").replace(/[/]/g, "_");
 
-async function fixture() {
+async function fixture(payloadVersion: "1.0.0" | "1.1.0" = "1.0.0", correlation?: unknown) {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const privateKey = pair.privateKey;
   const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
@@ -38,7 +38,8 @@ async function fixture() {
   } satisfies AupcPublicKeyRecord;
   const envelope = await signAttestation({
     receipt_type: "ASTON_AUPC",
-    schema_version: "1.0.0",
+    schema_version: payloadVersion,
+    ...(payloadVersion === "1.1.0" && correlation !== undefined ? { correlation } : {}),
     receipt_id: receiptId,
     issuer: "ASTON_OS",
     tenant_id: tenantId,
@@ -220,4 +221,21 @@ test("returns INDETERMINATE when receipt storage is unavailable", async () => {
   }, tenantId);
   assert.equal(result.verification, "INDETERMINATE");
   assert.equal(result.reason, "verification_dependency_unavailable");
+});
+
+
+test("accepts signed 1.1.0 evidence when W3C trace correlation is present", async () => {
+  const { resolver } = await fixture("1.1.0", {
+    trace_id: "1234567890abcdef1234567890abcdef",
+    request_span_id: "1234567890abcdef",
+  });
+  const result = await verifyAupcReceipt(receiptId, resolver, tenantId);
+  assert.equal(result.verification, "VALID");
+});
+
+test("keeps 1.1.0 evidence INDETERMINATE when operation correlation is missing", async () => {
+  const { resolver } = await fixture("1.1.0");
+  const result = await verifyAupcReceipt(receiptId, resolver, tenantId);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "operation_correlation_unavailable");
 });
