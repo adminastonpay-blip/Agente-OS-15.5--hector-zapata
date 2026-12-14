@@ -676,6 +676,7 @@ test("SIGNING quarantine is tenant-scoped, audited, terminal, and idempotent", a
   const DB = {
     prepare(sql: string) {
       return {
+        run: async () => ({ success: true }),
         bind(...values: unknown[]) {
           return {
             run: async () => ({ success: true }),
