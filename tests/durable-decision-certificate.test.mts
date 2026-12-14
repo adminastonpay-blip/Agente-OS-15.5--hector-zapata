@@ -485,3 +485,182 @@ test("DC-1 refuses to finalize when D1 reports success but a guarded row update 
     (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_PERSISTENCE_FAILED",
   );
 });
+
+
+// Current-main idempotency/recovery coverage. This fake models the reservation
+// state introduced by PROD-008 before signing, plus the issuance/outbox batches.
+function reservationLifecycleDatabase() {
+  const state: {
+    reservation: Record<string, any> | null;
+    issuance: Record<string, any> | null;
+    outbox: Record<string, any> | null;
+  } = { reservation: null, issuance: null, outbox: null };
+
+  const DB = {
+    prepare(sql: string) {
+      return {
+        bind(...values: unknown[]) {
+          return {
+            sql,
+            values,
+            run: async () => {
+              if (sql.includes("INSERT INTO decision_certificate_reservations")) {
+                const [reservation_id, tenant, replay_key, request_digest, decision_id, created_at, updated_at] = values;
+                if (state.reservation) return { success: false };
+                state.reservation = {
+                  reservation_id, tenant, replay_key, request_digest, decision_id,
+                  status: "SIGNING", created_at, updated_at,
+                };
+              }
+              return { success: true };
+            },
+            first: async () => {
+              if (sql.includes("FROM decision_certificate_issuance")) {
+                const [tenant, replayKey] = values as string[];
+                return state.issuance?.tenant === tenant && state.issuance?.replay_key === replayKey
+                  ? state.issuance : null;
+              }
+              if (sql.includes("FROM decision_certificate_reservations")) {
+                const [tenant, replayKey] = values as string[];
+                return state.reservation?.tenant === tenant && state.reservation?.replay_key === replayKey
+                  ? state.reservation : null;
+              }
+              if (sql.includes("FROM decision_certificate_outbox")) {
+                const [tenant, decisionId] = values as string[];
+                return state.outbox?.tenant === tenant && state.outbox?.decision_id === decisionId
+                  ? { object_key: state.outbox.object_key } : null;
+              }
+              return null;
+            },
+          };
+        },
+        run: async () => ({ success: true }),
+        first: async () => null,
+      };
+    },
+    batch: async (statements: Array<{ sql: string; values: unknown[] }>) => {
+      for (const statement of statements) {
+        const v = statement.values;
+        if (statement.sql.includes("INSERT INTO decision_certificate_issuance")) {
+          const [decision_id, tenant, replay_key, request_digest, certificate_digest, payload, created_at, updated_at] = v;
+          state.issuance = {
+            decision_id, tenant, replay_key, request_digest, certificate_digest, payload,
+            status: "ARCHIVE_PENDING", created_at, updated_at,
+          };
+        } else if (statement.sql.includes("INSERT INTO decision_certificate_outbox")) {
+          const [outbox_id, decision_id, tenant, object_key, certificate_digest, _status, _attempts, created_at, updated_at] = v;
+          state.outbox = {
+            outbox_id, decision_id, tenant, object_key, certificate_digest,
+            status: "PENDING", attempts: 0, created_at, updated_at,
+          };
+        } else if (statement.sql.includes("UPDATE decision_certificate_reservations")) {
+          if (state.reservation) state.reservation.status = statement.sql.includes("SET status = 'ISSUED'") ? "ISSUED" : "ARCHIVE_PENDING";
+        } else if (statement.sql.includes("UPDATE decision_certificate_issuance")) {
+          if (state.issuance) state.issuance.status = "ISSUED";
+        } else if (statement.sql.includes("UPDATE decision_certificate_outbox")) {
+          if (state.outbox) state.outbox.status = "DELIVERED";
+        }
+      }
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+    },
+  };
+  return { DB, state };
+}
+
+function lifecycleArchive() {
+  const objects = new Map<string, string>();
+  return {
+    get: async (key: string) => {
+      const value = objects.get(key);
+      return value === undefined
+        ? null
+        : { arrayBuffer: async () => new TextEncoder().encode(value).buffer };
+    },
+    put: async (key: string, value: string) => {
+      objects.set(key, value);
+      return { key };
+    },
+  };
+}
+
+function countedLifecycleSigner(counter: { calls: number }): Fetcher {
+  return {
+    fetch: async (request: Request) => {
+      counter.calls += 1;
+      const body = await request.json() as { payload_b64: string };
+      const payload = Uint8Array.from(atob(body.payload_b64), (char) => char.charCodeAt(0));
+      const signed = await crypto.subtle.sign({ name: "Ed25519" }, testKeys.privateKey, payload);
+      const signature = btoa(String.fromCharCode(...new Uint8Array(signed)));
+      return new Response(JSON.stringify({
+        issuer_id: "aston.issuer.test",
+        key_id: "key-dc1-test-01",
+        algorithm: "Ed25519",
+        signature_b64: signature,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  } as unknown as Fetcher;
+}
+
+test("DC-1 retry returns the persisted ISSUED certificate without invoking signer again", async () => {
+  const { DB } = reservationLifecycleDatabase();
+  const counter = { calls: 0 };
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter), DECISION_CERTIFICATE_ARCHIVE: lifecycleArchive() });
+  const request = { ...input, idempotency_key: "lifecycle-retry-issued-01" };
+  const first = await issueDurableDecisionCertificate(env, identity, request);
+  const retry = await issueDurableDecisionCertificate(env, identity, request);
+  assert.equal(retry.decision_id, first.decision_id);
+  assert.equal(retry.signature, first.signature);
+  assert.equal(counter.calls, 1);
+});
+
+test("DC-1 rejects changed content under the same replay identity before signing again", async () => {
+  const { DB } = reservationLifecycleDatabase();
+  const counter = { calls: 0 };
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter), DECISION_CERTIFICATE_ARCHIVE: lifecycleArchive() });
+  const request = { ...input, idempotency_key: "lifecycle-conflict-01" };
+  await issueDurableDecisionCertificate(env, identity, request);
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, { ...request, human_approver: "different-approver" }),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "IDEMPOTENCY_CONFLICT",
+  );
+  assert.equal(counter.calls, 1);
+});
+
+test("DC-1 recovers ARCHIVE_PENDING after archive outage without signing a second certificate", async () => {
+  const { DB, state } = reservationLifecycleDatabase();
+  const counter = { calls: 0 };
+  const firstEnv = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter),
+    DECISION_CERTIFICATE_ARCHIVE: { get: async () => { throw new Error("synthetic archive outage"); } },
+  });
+  const request = { ...input, idempotency_key: "lifecycle-archive-recovery-01" };
+  await assert.rejects(
+    issueDurableDecisionCertificate(firstEnv, identity, request),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ARCHIVE_UNAVAILABLE",
+  );
+  assert.equal(state.issuance?.status, "ARCHIVE_PENDING");
+  assert.equal(state.reservation?.status, "ARCHIVE_PENDING");
+
+  const archivedObjects = new Map<string, string>();
+  const retryEnv = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter),
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async (key: string) => {
+        const value = archivedObjects.get(key);
+        return value === undefined ? null : { arrayBuffer: async () => new TextEncoder().encode(value).buffer };
+      },
+      put: async (key: string, value: string) => {
+        archivedObjects.set(key, value);
+        return { key };
+      },
+    },
+  });
+  const recovered = await issueDurableDecisionCertificate(retryEnv, identity, request);
+  assert.equal(recovered.crypto_profile, "DC-1");
+  assert.equal(counter.calls, 1);
+  assert.equal(state.issuance?.status, "ISSUED");
+  assert.equal(state.reservation?.status, "ISSUED");
+  assert.ok([...archivedObjects.values()].some((value) => value.includes(recovered.decision_id)));
+});
