@@ -132,3 +132,16 @@ This slice does **not** yet prove that the production proof-source service persi
 The signed approval JWT is also not yet re-verified at the reusable proof-issuer boundary. The existing route still consumes the source's `human_approval` assertion; this is a remaining critical acceptance gap and must be closed before review/validation. No local test command was executed in this environment because no repository checkout/terminal execution session is available through the connected GitHub interface. GitHub CI has not yet been triggered for this branch.
 
 **Current result:** trace propagation and signed payload binding implemented in branch; end-to-end source persistence, JWT provenance, Miniflare restart/tamper/tenant tests, and CI remain pending. NO-GO.
+
+
+## 8. Durable-store compatibility slice — 2026-12-14
+
+Committed on this feature branch:
+
+- The proof-source record validator now narrows the optional correlation object before reading its fields, avoiding unsafe property access on an untrusted `unknown` value.
+- The SQLite Durable Object claim validator now accepts historical payloads without a payload-level version and explicit `1.0.0` payloads, and accepts `1.1.0` only when both W3C trace ID and request-span ID are present and correctly formatted. The outer attestation envelope remains `1.0.0`.
+- The Miniflare worker fixture now includes a positive 1.1.0 durable-claim case and a malformed-correlation rejection case.
+
+The worker fixture is source code only; it has **not** been executed in this run. No local checkout/terminal or test runner was available through the connected GitHub interface, so TypeScript checks, `test:proof`, `test:observability`, and Miniflare restart tests remain unverified. No CI was triggered.
+
+Repository comparison at the end of this run reports this branch as **11 commits ahead and 70 commits behind `main`**, with merge base `8b1e607c1e2fb8076980869e9b24f6f2016b451e`. Do not open a PR or merge this branch until its drift is reconciled against current `main` and the test suite is run. No rebase, merge, deployment, secret change, binding change, migration, or Shopify change was performed.
