@@ -233,7 +233,7 @@ interface MlDsa65RegistryEnv {
 
 export class MlDsa65KeyRegistry {
   private readonly sql: SqlStorage;
-  private readonly issuerIdentityStore: IssuerIdentityNamespace;
+  private readonly issuerIdentityStore: DurableObjectNamespace;
 
   constructor(state: DurableObjectState, env: MlDsa65RegistryEnv) {
     if (!env?.ISSUER_IDENTITY_STORE) throw new Error("mldsa65_issuer_identity_binding_required");
