@@ -401,22 +401,27 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
 
 test("Q0.5: rotation cannot replace a key from another issuer or tenant", async () => {
   const { registry } = createRegistry();
-  const first = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-alpha", "old-key"));
-  const hash1 = (await first.json() as any).event_hash;
-  const active = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, hash1, "tenant-alpha", "issuer-alpha", "old-key"));
-  const hash2 = (await active.json() as any).event_hash;
-  const replacement = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 3, hash2, "tenant-alpha", "issuer-alpha", "new-key"));
-  const hash3 = (await replacement.json() as any).event_hash;
-  const rotated = await makeEvent("KEY_ROTATED_IN", 4, hash3, "tenant-alpha", "issuer-alpha", "new-key");
-  rotated.rotation = { replaces_key_id: "old-key", overlap_until: "2026-12-09T10:06:00.000Z" };
-  const { approval, ...command } = rotated as any;
-  const { command_digest: _digest, ...approvedFields } = approval;
-  rotated.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
-  assert.equal((await post(registry, "/v1/events/append", rotated)).status, 201);
 
-  const secondIssuer = createRegistry(new MemorySql(), "active", "tenant-alpha", "issuer-other").registry;
-  const crossIssuerLookup = await post(secondIssuer, "/v1/keys/resolve", {
-    tenant_id: "tenant-alpha", issuer_id: "issuer-other", key_id: "old-key",
-  });
-  assert.equal(crossIssuerLookup.status, 404);
+  const oldRegistered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-other", "old-key"));
+  assert.equal(oldRegistered.status, 201);
+  let head = (await oldRegistered.json() as any).event_hash;
+  const oldActivated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, head, "tenant-alpha", "issuer-other", "old-key"));
+  assert.equal(oldActivated.status, 201);
+  head = (await oldActivated.json() as any).event_hash;
+
+  const newRegistered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 3, head, "tenant-alpha", "issuer-alpha", "new-key"));
+  assert.equal(newRegistered.status, 201);
+  head = (await newRegistered.json() as any).event_hash;
+
+  const crossIssuerRotation = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "new-key");
+  crossIssuerRotation.rotation = {
+    replaces_key_id: "old-key",
+    overlap_until: "2026-12-09T10:06:00.000Z",
+  };
+  const { approval, ...command } = crossIssuerRotation as any;
+  const { command_digest: _digest, ...approvedFields } = approval;
+  crossIssuerRotation.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
+  const rejected = await post(registry, "/v1/events/append", crossIssuerRotation);
+  assert.equal(rejected.status, 409);
+  assert.equal((await rejected.json() as any).error, "mldsa65_registry_key_transition_invalid");
 });
