@@ -2,6 +2,7 @@ import type { Env, Identity } from "../types";
 import { recordDecision, recordDurableDecision, replayDecision, getPackage, getDurablePackage, impactByEvidenceHash } from "../provenance/replay";
 import { getCertificate, decisionCertificateVerificationStatus } from "../provenance/certificate";
 import { buildConstitution, checkConstitution } from "../provenance/constitution";
+import { quarantineSigningReservation } from "../provenance/durable-decision-certificate";
 
 export async function handleProvenance(
   path: string,
@@ -10,6 +11,30 @@ export async function handleProvenance(
   identity: Identity,
   json: (d: unknown, s?: number) => Response
 ): Promise<Response | null> {
+  // Operator-only recovery action: quarantine is terminal and never retries signing.
+  if (path === "/v1/provenance/reservations/quarantine" && req.method === "POST") {
+    if (identity.method !== "access" || !identity.roles.includes("issuer_admin")) {
+      return json({ ok: false, error: "privileged_role_required" }, 403);
+    }
+    const body = await req.json<any>().catch(() => ({}));
+    const decisionId = typeof body.decision_id === "string" ? body.decision_id.trim() : "";
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (!decisionId || decisionId.length > 128 || !reason || reason.length > 500) {
+      return json({ ok: false, error: "decision_id_and_reason_required" }, 400);
+    }
+    try {
+      const result = await quarantineSigningReservation(
+        env, identity.tenant || "default", decisionId, identity.actor, reason,
+      );
+      return json({ ok: true, ...result });
+    } catch (error: any) {
+      const code = String(error?.code || error?.message || error).slice(0, 250);
+      const status = code.includes("D1_UNAVAILABLE") ? 503
+        : code.includes("ISSUANCE_NOT_COMPLETE") ? 409 : 502;
+      return json({ ok: false, error: code }, status);
+    }
+  }
+
   // Explicit DC-1 opt-in. Legacy Provenance remains unchanged.
   if (path === "/v1/provenance/decide/durable" && req.method === "POST") {
     const body = await req.json<any>().catch(() => ({}));

@@ -245,6 +245,18 @@ async function ensureSchema(env: Env): Promise<void> {
       UNIQUE (tenant, replay_key)
     )`).run();
     if (!isD1WriteSuccessful(reservationSchema)) throw new Error("reservation_schema_write_unsuccessful");
+    const reservationEventSchema = await env.DB.prepare(`CREATE TABLE IF NOT EXISTS decision_certificate_reservation_events (
+      event_id TEXT PRIMARY KEY,
+      tenant TEXT NOT NULL,
+      decision_id TEXT NOT NULL,
+      reservation_id TEXT NOT NULL,
+      event_type TEXT NOT NULL CHECK (event_type IN ('SIGNING_QUARANTINED')),
+      actor TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (tenant, decision_id, event_type)
+    )`).run();
+    if (!isD1WriteSuccessful(reservationEventSchema)) throw new Error("reservation_event_schema_write_unsuccessful");
   } catch {
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
@@ -547,6 +559,53 @@ export async function reconcileDurableDecisionCertificate(
   ).bind(tenant, decisionId).first<{ package_id: string }>();
   return archiveAndFinalize(env, { ...row, object_key: outbox.object_key, package_id: durablePackage?.package_id });
 
+}
+
+/** Explicitly quarantines an ambiguous SIGNING reservation; it never invokes the signer or promotes issuance. */
+export async function quarantineSigningReservation(
+  env: Env,
+  tenant: string,
+  decisionId: string,
+  actor: string,
+  reason: string,
+): Promise<{ decision_id: string; status: "QUARANTINED" }> {
+  if (!env.DB) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
+  const normalizedReason = String(reason).trim().slice(0, 500);
+  if (!normalizedReason) throw new DurableDecisionCertificateError("ISSUANCE_NOT_COMPLETE");
+  await ensureSchema(env);
+  const existing = await env.DB.prepare(
+    "SELECT reservation_id, status FROM decision_certificate_reservations WHERE tenant = ? AND decision_id = ?",
+  ).bind(tenant, decisionId).first<{ reservation_id: string; status: string }>();
+  if (!existing) throw new DurableDecisionCertificateError("D1_UNAVAILABLE");
+  if (existing.status === "QUARANTINED") {
+    return { decision_id: decisionId, status: "QUARANTINED" };
+  }
+  if (existing.status !== "SIGNING") {
+    throw new DurableDecisionCertificateError("ISSUANCE_NOT_COMPLETE");
+  }
+  const now = Date.now();
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE decision_certificate_reservations SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ? AND status = 'SIGNING'",
+      ).bind(now, tenant, decisionId),
+      env.DB.prepare(
+        "INSERT INTO decision_certificate_reservation_events (event_id, tenant, decision_id, reservation_id, event_type, actor, reason, created_at) SELECT ?, tenant, decision_id, reservation_id, 'SIGNING_QUARANTINED', ?, ?, ? FROM decision_certificate_reservations WHERE tenant = ? AND decision_id = ? AND status = 'QUARANTINED' ON CONFLICT (tenant, decision_id, event_type) DO NOTHING",
+      ).bind(crypto.randomUUID(), actor, normalizedReason, now, tenant, decisionId),
+    ]);
+    if (areD1RowsAffectedExactlyOnce(results, 2)) {
+      return { decision_id: decisionId, status: "QUARANTINED" };
+    }
+  } catch {
+    throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
+  }
+  const current = await env.DB.prepare(
+    "SELECT status FROM decision_certificate_reservations WHERE tenant = ? AND decision_id = ?",
+  ).bind(tenant, decisionId).first<{ status: string }>();
+  if (current?.status === "QUARANTINED") {
+    return { decision_id: decisionId, status: "QUARANTINED" };
+  }
+  throw new DurableDecisionCertificateError("ISSUANCE_NOT_COMPLETE");
 }
 
 /** Returns only packages whose certificate archive and D1 finalization completed. */
