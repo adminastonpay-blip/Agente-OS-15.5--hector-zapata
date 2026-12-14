@@ -314,3 +314,27 @@ test("Q0.4.4: rejects pre-activation compromise and preserves compromise precede
   assert.equal(body.key.valid_until, "2026-12-09T10:03:00.000Z");
   assert.equal(body.key.compromise_effective_at, "2026-12-09T10:04:00.000Z");
 });
+
+
+test("Q0.5: later revocation cannot hide an already declared key compromise", async () => {
+  const { registry } = createRegistry();
+  const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  const registrationHash = (await registered.json() as any).event_hash;
+  const activated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, registrationHash));
+  const activationHash = (await activated.json() as any).event_hash;
+  const compromised = await post(registry, "/v1/events/append", await makeEvent("KEY_COMPROMISE_DECLARED", 3, activationHash));
+  assert.equal(compromised.status, 201);
+  const compromiseHash = (await compromised.json() as any).event_hash;
+
+  const revoked = await post(registry, "/v1/events/append", await makeEvent("KEY_REVOKED", 4, compromiseHash));
+  assert.equal(revoked.status, 201);
+
+  const resolved = await post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-001",
+  });
+  const body = await resolved.json() as any;
+  assert.equal(resolved.status, 200);
+  assert.equal(body.key.status, "compromised");
+  assert.equal(body.key.revoked_at, "2026-12-09T10:04:00.000Z");
+  assert.equal(body.key.compromise_effective_at, "2026-12-09T10:03:00.000Z");
+});
