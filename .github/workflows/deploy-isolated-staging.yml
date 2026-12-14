@@ -46,9 +46,9 @@ jobs:
           const expectedDatabaseName = 'aston-rag-staging-db';
           const expectedQueue = 'aston-os-15-5-integration-staging';
           const forbiddenQueue = 'aston-global-queue-preview';
-          const databaseId = config.match(/^database_id\\s*=\\s*["']([^"']+)["']/m)?.[1];
-          const databaseName = config.match(/^database_name\\s*=\\s*["']([^"']+)["']/m)?.[1];
-          const queues = [...config.matchAll(/^queue\\s*=\\s*["']([^"']+)["']/gm)].map((m) => m[1]);
+          const databaseId = config.match(/^database_id\s*=\s*["']([^"']+)["']/m)?.[1];
+          const databaseName = config.match(/^database_name\s*=\s*["']([^"']+)["']/m)?.[1];
+          const queues = [...config.matchAll(/^queue\s*=\s*["']([^"']+)["']/gm)].map((m) => m[1]);
 
           if (databaseId !== expectedDatabaseId || databaseName !== expectedDatabaseName) {
             console.error('::error::Staging D1 identity mismatch; remote migrations and deployment are blocked.');
