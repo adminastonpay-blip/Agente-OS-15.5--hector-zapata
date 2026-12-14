@@ -85,3 +85,33 @@ This investigation branch adds documentation only. It does not alter `wrangler.t
 **Stage 3 remains BLOCKED / NOT CLOSED.** The immediate blocker is not merely the Analytics Engine activation: there is also a deployment-identity mismatch between the live Worker inspected and the Worker named in the repository staging configuration, plus an existing documented conflict between the audit-only runbook and integration bindings/routes.
 
 Before any live binding change, establish which staging profile is intended, reconcile its exact Worker name and deploy command, confirm route/queue isolation, and review a rollback path. Keep production `DB → db1` unchanged. Do not deploy, migrate, or change bindings as part of this reconciliation.
+
+
+## Approved architecture decision — 2026-12-14
+
+**Decision approved by the project owner:** maintain two distinct staging Workers and do not repurpose one profile in place.
+
+### Profile A — audit-only staging
+- Reserved Worker identity: `aston-os-21x-audit-staging`.
+- Purpose: bounded, secret-protected audit harness only.
+- No D1, Queue, R2, Vectorize, Hyperdrive, or session bindings.
+- Route allowlist must match the audit runbook: health/status plus the protected audit endpoint.
+- The current `wrangler.staging.toml` is **not yet compliant** with this profile and must not be deployed as audit-only until its queue/D1/Vectorize bindings and route mismatch are resolved and tested.
+
+### Profile B — integration staging
+- New, distinct Worker identity to be proposed and reviewed before use (provisional name: `aston-os-15-5-integration-staging`; not yet provisioned).
+- Dedicated integration resources only. The existing `aston-rag-staging-db` is a candidate D1 resource, not yet approved for binding to a Worker.
+- Do not attach the shared `aston-global-queue-preview` queue. A separately isolated queue and consumer topology must be identified or provisioned only after billing, ownership, retention, retry, and rollback review.
+- Integration routes and bindings must be explicit and tested independently of the audit profile.
+
+### Required implementation order
+1. Inventory deployment workflows and Cloudflare Workers Builds configuration; prove which config file is deployed by each trigger.
+2. Reconcile audit-only route guard, runbook, and Wrangler config without changing the live Worker.
+3. Define the integration Worker config with a unique name and dedicated resources; first perform static validation and Wrangler dry-run only.
+4. Test D1 schema compatibility against disposable local fixtures. Do not run staging or production migrations as part of this step.
+5. Verify queue isolation and consumer ownership before any integration binding is considered.
+6. Present the exact diff, resources, cost implications, tests, and rollback plan for review.
+7. Obtain separate explicit approval before provisioning resources, changing Cloudflare bindings, deploying either Worker, or running migrations.
+
+### Non-negotiable production boundary
+The production Worker `agente-os-15-5-hector-zapata` and its `DB → db1` binding remain unchanged. No production deployment, D1 write, migration, secret change, or route change is authorized by this architecture decision.
