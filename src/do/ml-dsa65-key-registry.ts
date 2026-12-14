@@ -225,7 +225,7 @@ function validateTransition(history: RegistryEvent[], next: RegistryEvent): bool
     !events.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
 }
 
-function project(events: RegistryEvent[], tenantId: string, issuerId: string, keyId: string): ProjectedKey | null {
+function project(events: RegistryEvent[], tenantId: string, issuerId: string, keyId: string, now = Date.now()): ProjectedKey | null {
   const history = events.filter((event) =>
     event.tenant_id === tenantId && event.issuer_id === issuerId && event.key_id === keyId
   );
@@ -235,6 +235,13 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
 
   let activatedAt: string | null = null;
   let retiredAt: string | null = null;
+  const rotationExpiry = events.find((event) =>
+    event.event_type === "KEY_ROTATED_IN" &&
+    event.tenant_id === tenantId &&
+    event.issuer_id === issuerId &&
+    event.rotation?.replaces_key_id === keyId
+  )?.rotation?.overlap_until ?? null;
+  if (rotationExpiry !== null && Date.parse(rotationExpiry) <= now) retiredAt = rotationExpiry;
   let revokedAt: string | null = null;
   let compromiseAt: string | null = null;
   let status: ProjectedKey["status"] = "retired";
@@ -456,7 +463,7 @@ export class MlDsa65KeyRegistry {
       if (issuerGuard) return issuerGuard;
       try {
         const history = await this.readHistory();
-        const key = project(history, body.tenant_id, body.issuer_id, body.key_id);
+        const key = project(history, body.tenant_id, body.issuer_id, body.key_id, Date.now());
         if (!key) return Response.json({ ok: false, error: "mldsa65_key_unknown" }, { status: 404 });
         const last = history[history.length - 1];
         return Response.json({
