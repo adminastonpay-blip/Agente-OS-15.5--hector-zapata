@@ -388,7 +388,7 @@ export class MlDsa65KeyRegistry {
 
   private async appendEvent(body: RegistryEvent): Promise<Response> {
     try {
-      if (body.event_type === "KEY_REGISTERED" || body.event_type === "KEY_ACTIVATED") {
+      if (body.event_type === "KEY_REGISTERED" || body.event_type === "KEY_ACTIVATED" || body.event_type === "KEY_ROTATED_IN") {
         const issuerGuard = await this.assertIssuerActive(body.tenant_id, body.issuer_id);
         if (issuerGuard) return issuerGuard;
       }
