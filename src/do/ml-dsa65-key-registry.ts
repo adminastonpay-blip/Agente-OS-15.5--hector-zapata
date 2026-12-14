@@ -66,7 +66,7 @@ interface ProjectedKey {
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const EVENT_TYPES: EventType[] = [
-  "KEY_REGISTERED", "KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED",
+  "KEY_REGISTERED", "KEY_ACTIVATED", "KEY_ROTATED_IN", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED",
 ];
 const TOP_LEVEL_KEYS = [
   "schema_version", "event_id", "registry_id", "tenant_id", "issuer_id", "key_id",
