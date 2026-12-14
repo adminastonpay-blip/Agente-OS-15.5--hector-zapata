@@ -114,3 +114,14 @@ The account contains seven queues. `aston-global-queue-preview` has one consumer
 - No secret, route, or deployment approval is implied by this inventory.
 
 **Result: implementation gate remains BLOCKED.** Next code change must remain static/test-only until a dedicated queue/resource contract and complete isolation evidence exist. Do not modify `aston-engineering-api-staging`, production `DB → db1`, or any live Cloudflare resource.
+
+
+## 9. D1 baseline and queue configuration validation — 2026-12-14
+
+- The canonical `schema.sql` and `migrations-staging/0001_staging_baseline.sql` have matching normalized definitions for all 21 tables and 21 indexes.
+- Live `aston-rag-staging-db` has the same application table/index inventory, plus Cloudflare internal `_cf_KV`. Its catalog does not contain `d1_migrations`; migration history is therefore not established. Schema shape alignment is not equivalent to proof of migration application history.
+- Live `db1` contains only the two engineering task/audit application tables plus internal `_cf_KV`.
+- `wrangler.staging.toml` currently declares `aston-global-queue-preview` as a producer and consumer. The live queue has the production Worker as its consumer. This is a hard isolation failure, despite the comments in the config. The file must not be deployed as staging until the queue is separately provisioned and ownership/consumer topology is verified.
+- No migration, D1 write, queue change, binding change, secret change, or deployment was performed.
+
+**Gate outcome:** staging D1 schema shape = candidate match; migration provenance = NOT VERIFIED; staging queue isolation = FAIL. Integration staging remains BLOCKED / NOT DEPLOYED.
