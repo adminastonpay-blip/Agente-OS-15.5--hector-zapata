@@ -115,3 +115,43 @@ Before any live binding change, establish which staging profile is intended, rec
 
 ### Non-negotiable production boundary
 The production Worker `agente-os-15-5-hector-zapata` and its `DB → db1` binding remain unchanged. No production deployment, D1 write, migration, secret change, or route change is authorized by this architecture decision.
+
+
+## Repository deployment inventory — verified 2026-12-14
+
+This section supersedes any earlier statement that the dedicated audit-only workflow had not yet been identified.
+
+### Existing audit-only profile (already present on main)
+
+- Config: `wrangler.audit-only-staging.toml`
+- Worker name: `aston-os-21x-audit-only-staging`
+- Bindings: Workers AI and a Worker-specific SQLite Durable Object for `SafetyInterlock`; no D1, Queue, R2, Vectorize, Hyperdrive, or session bindings.
+- Route test: `tests/staging-route-guard.audit-only.test.mts`, invoked by `npm run test:staging-boundary`.
+- Validation workflow: `.github/workflows/validate-audit-only-staging.yml`; runs on PR paths affecting the audit-only surface and on its designated feature branch. It runs `npm ci`, `npm run check`, the route-boundary test, `npm run test:security`, and a Wrangler dry run.
+- Deployment workflow: `.github/workflows/deploy-audit-only-staging.yml`; manual `workflow_dispatch` only. It requires the exact typed confirmation `DEPLOY-AUDIT-STAGING`, verifies staging-specific Cloudflare secrets/account selector and `AUDIT_SECRET`, runs checks and dry-run, then deploys `wrangler.audit-only-staging.toml` and installs the audit secret on that Worker.
+- This workflow has not been executed as part of this inventory. Its existence is not evidence of a deployed Worker.
+
+### Legacy staging profile (not suitable as audit-only)
+
+- `wrangler.staging.toml` names `aston-os-21x-audit-staging`, not the audit-only Worker above.
+- It attaches `aston-global-queue-preview`, D1 `aston-rag-staging-db`, Vectorize `aston-rag-staging-index`, AI, and several Durable Object bindings.
+- Its route guard retains ETL/RAG integration routes. Do not use this config to deploy the audit-only Worker.
+
+### General CI and deployment behavior
+
+- `.github/workflows/cloudflare-ci.yml` is validation CI. It runs local D1 rehearsals, security/observability/proof/PQ tests, and Wrangler dry-runs for production, legacy staging, and registry configs. It does not deploy.
+- `.github/workflows/supply-chain-assurance.yml` builds a dry-run Worker bundle, SBOM, signed SLSA provenance and independent verification. It does not deploy.
+- `package.json` contains `deploy: "wrangler deploy"`, but no `deploy:staging` script. Do not run the root deploy script for staging; root `wrangler.toml` is production configuration.
+- The historical Workers Builds record in `docs/PREVIEW-BUILD-FAILURE-10067.md` records production command `npx wrangler deploy`, production auto-build disabled, Preview enabled with `npx wrangler preview`, and a Preview failure caused by the account Durable Object namespace limit. This is a historical configuration record, not a fresh live read of current Workers Builds settings.
+
+### Integration staging — current gap
+
+No repository config, deployment workflow, or distinct Worker identity for `aston-os-15-5-integration-staging` was found by exact-name/code search. The local P1 full-integration test Worker is a local test harness, not a Cloudflare integration-staging deployment.
+
+Therefore the approved two-profile architecture is only partially implemented:
+- Audit-only staging: configuration, tests, validation workflow, and gated manual deployment workflow exist in source; remote deployment is unverified.
+- Integration staging: not yet implemented; no new Cloudflare resources or bindings are approved by this inventory.
+
+### Next safe implementation step
+
+Create a documentation/specification and static-validation change for the integration-staging profile only after confirming the exact required D1 schema, Vectorize embedding dimensions/model compatibility, independent queue ownership/consumer, Durable Object classes/namespaces, secrets, routes, workflow triggers, and rollback. The existing 21-table staging D1 is a candidate, not a binding authorization. Do not create resources, change bindings, run migrations, or deploy until a separate review and explicit release approval.
