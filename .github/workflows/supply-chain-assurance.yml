@@ -153,9 +153,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download "49276979451" --repo "${GITHUB_REPOSITORY}" \\
+          gh run download "49276979451" --repo "${GITHUB_REPOSITORY}" \
             --name "aston-build-evidence-d6e7a9ff627cd9223cdaecbed6688224eba73e63" --dir evidence
-          gh run download "49276979451" --repo "${GITHUB_REPOSITORY}" \\
+          gh run download "49276979451" --repo "${GITHUB_REPOSITORY}" \
             --name "aston-slsa-provenance-d6e7a9ff627cd9223cdaecbed6688224eba73e63" --dir provenance
           test -s evidence/aston-sbom.spdx.json
           test -s evidence/aston-worker-bundle/index.js
