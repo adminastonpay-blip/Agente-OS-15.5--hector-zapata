@@ -567,6 +567,22 @@ function reservationLifecycleDatabase() {
   return { DB, state };
 }
 
+function lifecycleArchive() {
+  const objects = new Map<string, string>();
+  return {
+    get: async (key: string) => {
+      const value = objects.get(key);
+      return value === undefined
+        ? null
+        : { arrayBuffer: async () => new TextEncoder().encode(value).buffer };
+    },
+    put: async (key: string, value: string) => {
+      objects.set(key, value);
+      return { key };
+    },
+  };
+}
+
 function countedLifecycleSigner(counter: { calls: number }): Fetcher {
   return {
     fetch: async (request: Request) => {
@@ -588,7 +604,7 @@ function countedLifecycleSigner(counter: { calls: number }): Fetcher {
 test("DC-1 retry returns the persisted ISSUED certificate without invoking signer again", async () => {
   const { DB } = reservationLifecycleDatabase();
   const counter = { calls: 0 };
-  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter) });
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter), DECISION_CERTIFICATE_ARCHIVE: lifecycleArchive() });
   const request = { ...input, idempotency_key: "lifecycle-retry-issued-01" };
   const first = await issueDurableDecisionCertificate(env, identity, request);
   const retry = await issueDurableDecisionCertificate(env, identity, request);
@@ -600,7 +616,7 @@ test("DC-1 retry returns the persisted ISSUED certificate without invoking signe
 test("DC-1 rejects changed content under the same replay identity before signing again", async () => {
   const { DB } = reservationLifecycleDatabase();
   const counter = { calls: 0 };
-  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter) });
+  const env = baseEnv({ DB, DECISION_CERTIFICATE_SIGNER: countedLifecycleSigner(counter), DECISION_CERTIFICATE_ARCHIVE: lifecycleArchive() });
   const request = { ...input, idempotency_key: "lifecycle-conflict-01" };
   await issueDurableDecisionCertificate(env, identity, request);
   await assert.rejects(
