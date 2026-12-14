@@ -26,10 +26,16 @@ function validClaim(value: unknown): value is ReceiptClaim {
       !v.envelope || typeof v.envelope !== "object" || Array.isArray(v.envelope)) return false;
   const envelope = v.envelope as Record<string, unknown>;
   const payload = envelope.payload as Record<string, unknown> | undefined;
+  const correlation = payload?.correlation as Record<string, unknown> | undefined;
+  const payloadVersion = payload?.schema_version;
+  const validPayloadVersion = payloadVersion === undefined || payloadVersion === "1.0.0" ||
+    (payloadVersion === "1.1.0" && !!correlation &&
+      typeof correlation.trace_id === "string" && /^[a-f0-9]{32}$/.test(correlation.trace_id) &&
+      typeof correlation.request_span_id === "string" && /^[a-f0-9]{16}$/.test(correlation.request_span_id));
   return envelope.schema_version === "1.0.0" &&
     envelope.algorithm === "Ed25519" &&
     typeof envelope.signature === "string" &&
-    !!payload && payload.receipt_type === "ASTON_AUPC" &&
+    !!payload && validPayloadVersion && payload.receipt_type === "ASTON_AUPC" &&
     payload.tenant_id === v.tenant_id &&
     payload.receipt_id === v.receipt_id &&
     (payload.operation as Record<string, unknown> | undefined)?.operation_id === v.operation_id;
