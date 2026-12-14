@@ -160,7 +160,7 @@ test("Q0.5: rejects issuer identity tenant or issuer substitution before key per
 });
 
 test("Q0.5: refuses key activation when issuer identity is suspended", async () => {
-  const { registry } = createRegistry();
+  const { registry, sql } = createRegistry();
   const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
   assert.equal(registered.status, 201);
   const hash = (await registered.json() as any).event_hash;
