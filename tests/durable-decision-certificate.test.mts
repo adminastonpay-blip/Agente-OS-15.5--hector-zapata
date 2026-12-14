@@ -5,6 +5,7 @@ import {
   issueDurableDecisionCertificate,
   getDurableDecisionPackage,
   DurableDecisionCertificateError,
+  quarantineSigningReservation,
 } from "../src/provenance/durable-decision-certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
 import { canonicalJson, hashObject, sha256Hex } from "../src/provenance/hash.ts";
@@ -663,4 +664,80 @@ test("DC-1 recovers ARCHIVE_PENDING after archive outage without signing a secon
   assert.equal(state.issuance?.status, "ISSUED");
   assert.equal(state.reservation?.status, "ISSUED");
   assert.ok([...archivedObjects.values()].some((value) => value.includes(recovered.decision_id)));
+});
+
+
+test("SIGNING quarantine is tenant-scoped, audited, terminal, and idempotent", async () => {
+  const state = {
+    reservation: { reservation_id: "res-1", tenant: "tenant-d3", decision_id: "dec-ambiguous-1", status: "SIGNING" },
+    events: [] as Array<Record<string, unknown>>,
+  };
+  const DB = {
+    prepare(sql: string) {
+      return {
+        bind(...values: unknown[]) {
+          return {
+            run: async () => ({ success: true }),
+            first: async () => {
+              if (sql.includes("SELECT reservation_id, status FROM decision_certificate_reservations")) {
+                const [tenant, decisionId] = values;
+                return state.reservation.tenant === tenant && state.reservation.decision_id === decisionId
+                  ? state.reservation : null;
+              }
+              if (sql.includes("SELECT status FROM decision_certificate_reservations")) {
+                const [tenant, decisionId] = values;
+                return state.reservation.tenant === tenant && state.reservation.decision_id === decisionId
+                  ? { status: state.reservation.status } : null;
+              }
+              return null;
+            },
+          };
+        },
+      };
+    },
+    batch: async (statements: Array<{sql: string; values: unknown[]}>) => {
+      const update = statements[0];
+      const insert = statements[1];
+      let changed = 0;
+      if (state.reservation.tenant === update.values[1] &&
+          state.reservation.decision_id === update.values[2] &&
+          state.reservation.status === "SIGNING") {
+        state.reservation.status = "QUARANTINED";
+        changed = 1;
+      }
+      let eventChanged = 0;
+      if (state.reservation.status === "QUARANTINED" && state.events.length === 0) {
+        state.events.push({
+          event_id: insert.values[0], actor: insert.values[1], reason: insert.values[2],
+          tenant: insert.values[4], decision_id: insert.values[5],
+        });
+        eventChanged = 1;
+      }
+      return [
+        { success: true, meta: { changes: changed } },
+        { success: true, meta: { changes: eventChanged } },
+      ];
+    },
+  };
+  const env = { DB } as unknown as Env;
+  const first = await quarantineSigningReservation(env, "tenant-d3", "dec-ambiguous-1", "operator-1", "Signer outcome cannot be independently established");
+  const second = await quarantineSigningReservation(env, "tenant-d3", "dec-ambiguous-1", "operator-1", "repeat request");
+  assert.deepEqual(first, { decision_id: "dec-ambiguous-1", status: "QUARANTINED" });
+  assert.deepEqual(second, first);
+  assert.equal(state.reservation.status, "QUARANTINED");
+  assert.equal(state.events.length, 1);
+  assert.equal(state.events[0].actor, "operator-1");
+});
+
+test("SIGNING quarantine cannot affect a different tenant reservation", async () => {
+  const DB = {
+    prepare(_sql: string) {
+      return { bind(..._values: unknown[]) { return { run: async () => ({ success: true }), first: async () => null }; } };
+    },
+    batch: async (_statements: unknown[]) => [],
+  };
+  await assert.rejects(
+    quarantineSigningReservation({ DB } as unknown as Env, "tenant-other", "dec-ambiguous-1", "operator-2", "review"),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "D1_UNAVAILABLE",
+  );
 });
