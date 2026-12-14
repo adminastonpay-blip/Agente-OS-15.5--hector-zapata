@@ -53,7 +53,7 @@ This register is a work-control document, not a claim that every finding has bee
 | PROD-013 | P1 | Backup / archive / disaster recovery | R2 account/resource inventory could not be verified through the available API path (Cloudflare returned feature/account error); no verified backup/restore drill, retention, RPO or RTO evidence was available. | Confirm archive resource availability and permissions; define backup scope, encryption, retention, immutability and restore ownership; execute a documented restore drill in a safe environment; measure and approve RPO/RTO. | OPEN — recovery unproven |
 | PROD-014 | P1 | Observability | Logs were enabled, but tracing and observability settings were disabled in the observed production configuration; Analytics Engine binding existed but successful writes/queries were not proven. | Demonstrate correlated structured logs, traces, metrics, alert delivery, retention, access controls and dashboard freshness. Verify Analytics Engine write/query with evidence; ensure sensitive values are redacted. | OPEN — partial |
 | PROD-015 | P1 | Security test coverage | A previous security test failure involved issuer identity history authorization: expected 403 but operation was allowed. PR #268 was reported merged as a fix; current main test and runtime behavior must be revalidated. | Run complete current security suite on main; specifically prove role matrix, tenant isolation, issuer-history access, sensor/admin/payment key separation, route boundaries and fail-closed AUPC paths. Preserve test output and commit SHA. | OPEN — revalidation required |
-| PROD-016 | P1 | Supply-chain assurance | Supply Chain Assurance workflow succeeded with dependency audit, SBOM, signed provenance and independent verification. Project docs still indicate SLSA Build Level 3 is not achieved; scheduled OTS external anchor run failed and cause was not established. | Preserve successful evidence; establish actual achieved SLSA level from verifier output; resolve scheduled anchor failure from logs; do not claim SLSA L3 unless independently verified. Verify provenance subject matches deployed artifact. | OPEN — partial evidence |
+| PROD-016 | P1 | Supply-chain assurance | Main commit `595585fd9fdd6992f652eed34b9f8e5351f389a8` independently verified as SLSA Build Level 3 (spec v1.0) on 2026-12-14; scheduled OTS external anchor failure remains unresolved. | Preserve successful evidence; resolve scheduled anchor failure from logs; verify provenance subject matches any deployed artifact before release. | PARTIAL — main SLSA L3 verified; external anchor follow-up OPEN |
 | PROD-017 | P1 | Security assurance / independent test | No completed independent penetration test evidence was established in this audit. | Scope and complete an independent security assessment of external attack surface, authn/authz, tenant boundaries, secrets, data flows and operational controls; triage findings; retest fixes; retain signed report and remediation evidence. | OPEN — external assessment pending |
 | PROD-018 | P2 | Incident response | Runbook exists, but named responders/contact paths and a completed tabletop exercise were not verified. | Define on-call roles, escalation paths, severity matrix, evidence preservation, communications, recovery authority and conduct a tabletop exercise with tracked actions. | OPEN |
 | PROD-019 | P2 | Privacy / data governance | Data inventory, retention, privacy/DPA and legal/compliance artifacts were incomplete or not verified as final. | Complete data-flow and data-classification inventory, retention/deletion schedule, processor/subprocessor register, DPA/privacy notices and jurisdictional review for the actual launch scope. | OPEN |
@@ -132,7 +132,33 @@ Final release requires a separate production-readiness review tied to an immutab
 
 This register reflects a read-only engineering audit snapshot dated 2026-12-11. It is not a line-by-line certification, formal penetration test, legal opinion, or proof that every issue remains unchanged at the time of execution. Some Cloudflare API surfaces were unavailable or inconsistent; those findings remain unverified rather than being inferred. Re-check current state before taking action.
 
-## 9. Change history
+## 9. Evidence addendum — SLSA verification on main (2026-12-14)
+
+- **Finding ID:** PROD-016
+- **Verification date/time (UTC):** 2026-12-14 12:02:20–12:02:58 UTC
+- **Environment/resource:** GitHub Actions, private repository, branch `main`
+- **Repository commit:** `595585fd9fdd6992f652eed34b9f8e5351f389a8` (merge commit for PR #304)
+- **Workflow run:** [Supply Chain Assurance #49281600741](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/49281600741)
+- **Jobs:** dependency audit/SBOM/Worker bundle — SUCCESS; signed SLSA provenance — SUCCESS; independent SLSA verification — SUCCESS.
+- **Verifier result:** `PASS`; **SLSA Build Level 3 (spec v1.0)**. Core controls passed: source repository match (L1), trusted builder, builder identity binding, L2 provenance completeness, invocation ID and resolved dependencies (L3). Signature requirement remained enabled; trusted builder allowlist and Sigstore signer checks remained enabled.
+- **Builder ID:** `https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/.github/workflows/supply-chain-assurance.yml@refs/heads/main`
+- **Provenance predicate:** `https://slsa.dev/provenance/v1`; build type `https://slsa.dev/buildtypes/watcher/v1`.
+- **Artifact IDs:** provenance ZIP `16749430866`; build evidence ZIP `16747758993`.
+- **Artifact ZIP SHA-256:** provenance `7fc4499fea3d0293e9011a340ebd249cd369b3d8c2aed858b6883b1449730ef8`; build evidence `9703878b4774b0164c110a1976922b1ecced723ee05c77e18030c11c9b3e0511`.
+- **Provenance envelope SHA-256:** `2dcc9fe791feb8639ae6c7a127b2f67bf0bbf008198f34544d26c52764b88c05`.
+- **Verified subject SHA-256 digests:**
+  - `aston-sbom.spdx.json`: `2087f251a5bbc4d89c46352b9c48093199644914ec4d62b864bfa040193ae64d`
+  - `aston-sbom.spdx.json.sha256`: `f8399658a33186d1e9b501283adccec5aef2c79c5f769493ce442ff5cf4649f9`
+  - `aston-worker-bundle/README.md`: `906bf5157173b74db1ea975511cd8de47b5efd7d6d3c150bb72f10cfb8f5eb08`
+  - `aston-worker-bundle/index.js`: `7bcc80ae3c73e1d318050f2f3cf81725e4a4a57a84441e3cf79b3a0a2eca99e9`
+  - `aston-worker-bundle/index.js.map`: `450fd65c6bd59dc6ecc01e9952db92b72b8610b9c87897ebd30155a087b9feda`
+  - `aston-worker-bundle.sha256`: `7307e60f7dde89919ba26e5fb83b6f20350967e6d6fb4d335d0ebcc22ecb1295`
+- **Observed result:** all six subjects matched their artifact digests; Sigstore certificate and transparency-log verification material were present in the provenance bundle.
+- **Limitations:** this verifies build provenance for the merge commit. It does not prove a production deployment or deployed-artifact identity. Scheduled external OTS anchoring remains a separate unresolved follow-up.
+- **Change performed:** documentation-only evidence entry; no runtime, infrastructure, database, secret, or deployment changes.
+- **Acceptance decision:** PARTIAL — SLSA Build Level 3 independently verified on main; PROD-016 remains open for external anchor follow-up.
+
+## 10. Change history
 
 | Version | Date | Change |
 |---|---|---|
