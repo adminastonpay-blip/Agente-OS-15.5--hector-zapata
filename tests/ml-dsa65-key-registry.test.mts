@@ -46,7 +46,7 @@ class MemorySql {
 }
 function createRegistry(
   sql = new MemorySql(),
-  identityStatus = "active",
+  identityStatus: string | { status: string } = "active",
   identityTenant?: string,
   identityIssuer?: string,
 ) {
@@ -57,12 +57,13 @@ function createRegistry(
         const url = new URL(typeof input === "string" ? input : input.url);
         const tenant_id = url.searchParams.get("tenant_id");
         const issuer_id = url.searchParams.get("issuer_id");
+        const status = typeof identityStatus === "string" ? identityStatus : identityStatus.status;
         return Response.json({
           ok: true,
           identity: {
             tenant_id: identityTenant ?? tenant_id,
             issuer_id: identityIssuer ?? issuer_id,
-            status: identityStatus,
+            status,
           },
         });
       },
@@ -157,6 +158,29 @@ test("Q0.5: rejects issuer identity tenant or issuer substitution before key per
   const issuerResponse = await post(wrongIssuer.registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
   assert.equal(issuerResponse.status, 403);
   assert.equal(wrongIssuer.sql.rows.length, 0);
+});
+
+test("Q0.5: suspended or revoked issuer cannot resolve an otherwise active ML-DSA key", async () => {
+  const issuer = { status: "active" };
+  const { registry } = createRegistry(new MemorySql(), issuer);
+  const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  assert.equal(registered.status, 201);
+  const registrationHash = (await registered.json() as any).event_hash;
+  const activated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, registrationHash));
+  assert.equal(activated.status, 201);
+
+  const lookup = () => post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-001",
+  });
+  assert.equal((await lookup()).status, 200);
+
+  issuer.status = "suspended";
+  const suspended = await lookup();
+  assert.equal(suspended.status, 403);
+  assert.equal((await suspended.json() as any).error, "mldsa65_issuer_not_active_or_scope_mismatch");
+
+  issuer.status = "revoked";
+  assert.equal((await lookup()).status, 403);
 });
 
 test("Q0.5: refuses key activation when issuer identity is suspended", async () => {
