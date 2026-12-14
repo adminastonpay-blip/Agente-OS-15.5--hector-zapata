@@ -355,7 +355,7 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
   const rotated = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-new");
   rotated.rotation = {
     replaces_key_id: "mldsa65-key-old",
-    overlap_until: "2026-12-09T10:06:00.000Z",
+    overlap_until: "2099-12-09T10:06:00.000Z",
   };
   const { approval, ...command } = rotated as any;
   const { command_digest: _digest, ...approvedFields } = approval;
@@ -380,8 +380,8 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
   assert.equal(rejected.status, 409);
 
   const retireAtBoundary = await makeEvent("KEY_RETIRED", 5, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-old");
-  retireAtBoundary.effective_at = "2026-12-09T10:06:00.000Z";
-  retireAtBoundary.recorded_at = "2026-12-09T10:06:30.000Z";
+  retireAtBoundary.effective_at = "2099-12-09T10:06:00.000Z";
+  retireAtBoundary.recorded_at = "2099-12-09T10:06:30.000Z";
   const { approval: retireApproval, ...retireCommand } = retireAtBoundary as any;
   const { command_digest: _retireDigest, ...retireApprovedFields } = retireApproval;
   retireAtBoundary.approval.command_digest = await sha(canonical({ ...retireCommand, approval: retireApprovedFields }));
@@ -396,8 +396,42 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
   });
   const oldProjection = (await oldAfterOverlap.json() as any).key;
   assert.equal(oldProjection.status, "retired");
-  assert.equal(oldProjection.valid_until, "2026-12-09T10:06:00.000Z");
+  assert.equal(oldProjection.valid_until, "2099-12-09T10:06:00.000Z");
   assert.equal((await newAfterOverlap.json() as any).key.status, "active");
+});
+
+
+
+test("Q0.5: predecessor key is automatically retired after overlap expiry without a retirement event", async () => {
+  const { registry } = createRegistry();
+  const oldRegistered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-alpha", "mldsa65-key-expired"));
+  assert.equal(oldRegistered.status, 201);
+  let head = (await oldRegistered.json() as any).event_hash;
+  const oldActivated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-expired"));
+  assert.equal(oldActivated.status, 201);
+  head = (await oldActivated.json() as any).event_hash;
+  const newRegistered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 3, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-current"));
+  assert.equal(newRegistered.status, 201);
+  head = (await newRegistered.json() as any).event_hash;
+  const rotated = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-current");
+  rotated.rotation = { replaces_key_id: "mldsa65-key-expired", overlap_until: "2000-01-01T00:00:00.000Z" };
+  const { approval, ...command } = rotated as any;
+  const { command_digest: _digest, ...approvedFields } = approval;
+  rotated.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
+  assert.equal((await post(registry, "/v1/events/append", rotated)).status, 201);
+
+  const oldResolved = await post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-expired",
+  });
+  const oldProjection = (await oldResolved.json() as any).key;
+  assert.equal(oldResolved.status, 200);
+  assert.equal(oldProjection.status, "retired");
+  assert.equal(oldProjection.valid_until, "2000-01-01T00:00:00.000Z");
+
+  const currentResolved = await post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-current",
+  });
+  assert.equal((await currentResolved.json() as any).key.status, "active");
 });
 
 test("Q0.5: refuses key rotation when issuer identity is suspended", async () => {
@@ -423,7 +457,7 @@ test("Q0.5: refuses key rotation when issuer identity is suspended", async () =>
   const rotation = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-new");
   rotation.rotation = {
     replaces_key_id: "mldsa65-key-old",
-    overlap_until: "2026-12-09T10:06:00.000Z",
+    overlap_until: "2099-12-09T10:06:00.000Z",
   };
   const { approval, ...command } = rotation as any;
   const { command_digest: _digest, ...approvedFields } = approval;
@@ -452,7 +486,7 @@ test("Q0.5: rotation cannot replace a key from another issuer or tenant", async 
   const crossIssuerRotation = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "new-key");
   crossIssuerRotation.rotation = {
     replaces_key_id: "old-key",
-    overlap_until: "2026-12-09T10:06:00.000Z",
+    overlap_until: "2099-12-09T10:06:00.000Z",
   };
   const { approval, ...command } = crossIssuerRotation as any;
   const { command_digest: _digest, ...approvedFields } = approval;
