@@ -227,11 +227,18 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
  * Dedicated ML-DSA-65 public-key registry. Keep the Ed25519 SovereignKeyRegistry
  * unchanged; this Durable Object has its own namespace, schema and tenant-scoped API.
  */
+interface MlDsa65RegistryEnv {
+  ISSUER_IDENTITY_STORE: DurableObjectNamespace;
+}
+
 export class MlDsa65KeyRegistry {
   private readonly sql: SqlStorage;
+  private readonly issuerIdentityStore: DurableObjectNamespace;
 
-  constructor(state: DurableObjectState) {
+  constructor(state: DurableObjectState, env: MlDsa65RegistryEnv) {
+    if (!env?.ISSUER_IDENTITY_STORE) throw new Error("mldsa65_issuer_identity_binding_required");
     this.sql = state.storage.sql;
+    this.issuerIdentityStore = env.ISSUER_IDENTITY_STORE;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS aston_ml_dsa65_registry_events (
         version INTEGER PRIMARY KEY,
@@ -292,8 +299,49 @@ export class MlDsa65KeyRegistry {
     return result;
   }
 
+  private async assertIssuerActive(tenantId: string, issuerId: string): Promise<Response | null> {
+    try {
+      const stub = this.issuerIdentityStore.get(
+        this.issuerIdentityStore.idFromName("issuer-identity-ledger"),
+      );
+      const lookup = new URL("https://issuer-identity.internal/v1/issuers/resolve");
+      lookup.searchParams.set("tenant_id", tenantId);
+      lookup.searchParams.set("issuer_id", issuerId);
+      const response = await stub.fetch(lookup.toString());
+      if (!response.ok) {
+        return Response.json(
+          { ok: false, error: response.status === 404
+            ? "mldsa65_issuer_identity_not_found"
+            : "mldsa65_issuer_identity_unavailable" },
+          { status: response.status === 404 ? 403 : 503 },
+        );
+      }
+      const body = await response.json() as {
+        ok?: boolean;
+        identity?: { tenant_id?: string; issuer_id?: string; status?: string };
+      };
+      if (body.ok !== true || body.identity?.tenant_id !== tenantId ||
+          body.identity?.issuer_id !== issuerId || body.identity?.status !== "active") {
+        return Response.json(
+          { ok: false, error: "mldsa65_issuer_not_active_or_scope_mismatch" },
+          { status: 403 },
+        );
+      }
+      return null;
+    } catch {
+      return Response.json(
+        { ok: false, error: "mldsa65_issuer_identity_unavailable" },
+        { status: 503 },
+      );
+    }
+  }
+
   private async appendEvent(body: RegistryEvent): Promise<Response> {
     try {
+      if (body.event_type === "KEY_REGISTERED" || body.event_type === "KEY_ACTIVATED") {
+        const issuerGuard = await this.assertIssuerActive(body.tenant_id, body.issuer_id);
+        if (issuerGuard) return issuerGuard;
+      }
       const history = await this.readHistory();
       const latest = history[history.length - 1];
       if (body.version !== history.length + 1 ||

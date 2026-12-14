@@ -44,8 +44,34 @@ class MemorySql {
     return { toArray: () => [] };
   }
 }
-function createRegistry(sql = new MemorySql()) {
-  const registry = new MlDsa65KeyRegistry({ storage: { sql } } as any);
+function createRegistry(
+  sql = new MemorySql(),
+  identityStatus = "active",
+  identityTenant?: string,
+  identityIssuer?: string,
+) {
+  const identityNamespace = {
+    idFromName: (_name: string) => "issuer-identity-ledger",
+    get: (_id: unknown) => ({
+      fetch: async (input: Request | string) => {
+        const url = new URL(typeof input === "string" ? input : input.url);
+        const tenant_id = url.searchParams.get("tenant_id");
+        const issuer_id = url.searchParams.get("issuer_id");
+        return Response.json({
+          ok: true,
+          identity: {
+            tenant_id: identityTenant ?? tenant_id,
+            issuer_id: identityIssuer ?? issuer_id,
+            status: identityStatus,
+          },
+        });
+      },
+    }),
+  };
+  const registry = new MlDsa65KeyRegistry(
+    { storage: { sql } } as any,
+    { ISSUER_IDENTITY_STORE: identityNamespace } as any,
+  );
   return { registry, sql };
 }
 async function makeEvent(
@@ -111,6 +137,36 @@ test("Q0.4.4: appends ML-DSA-65 registration and activation, then resolves tenan
   assert.equal(body.key.status, "active");
   assert.equal(body.key.tenant_id, "tenant-alpha");
   assert.equal(body.registry_version, 2);
+});
+
+test("Q0.5: rejects ML-DSA key registration unless the matching issuer identity is active", async () => {
+  const { registry, sql } = createRegistry(new MemorySql(), "pending");
+  const response = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json() as any).error, "mldsa65_issuer_not_active_or_scope_mismatch");
+  assert.equal(sql.rows.length, 0);
+});
+
+test("Q0.5: rejects issuer identity tenant or issuer substitution before key persistence", async () => {
+  const wrongTenant = createRegistry(new MemorySql(), "active", "tenant-other", "issuer-alpha");
+  const tenantResponse = await post(wrongTenant.registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  assert.equal(tenantResponse.status, 403);
+  assert.equal(wrongTenant.sql.rows.length, 0);
+
+  const wrongIssuer = createRegistry(new MemorySql(), "active", "tenant-alpha", "issuer-other");
+  const issuerResponse = await post(wrongIssuer.registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  assert.equal(issuerResponse.status, 403);
+  assert.equal(wrongIssuer.sql.rows.length, 0);
+});
+
+test("Q0.5: refuses key activation when issuer identity is suspended", async () => {
+  const { registry, sql } = createRegistry();
+  const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  assert.equal(registered.status, 201);
+  const hash = (await registered.json() as any).event_hash;
+  const suspendedRegistry = createRegistry(sql, "suspended").registry;
+  const activation = await post(suspendedRegistry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, hash));
+  assert.equal(activation.status, 403);
 });
 
 test("Q0.4.4: tenant and issuer are both mandatory trust-resolution boundaries", async () => {
