@@ -402,6 +402,8 @@ export class MlDsa65KeyRegistry {
           typeof body.key_id !== "string" || !ID.test(body.key_id)) {
         return Response.json({ ok: false, error: "invalid_mldsa65_key_lookup" }, { status: 400 });
       }
+      const issuerGuard = await this.assertIssuerActive(body.tenant_id, body.issuer_id);
+      if (issuerGuard) return issuerGuard;
       try {
         const history = await this.readHistory();
         const key = project(history, body.tenant_id, body.issuer_id, body.key_id);
