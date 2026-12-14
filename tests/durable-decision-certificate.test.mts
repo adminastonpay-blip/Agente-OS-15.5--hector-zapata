@@ -500,6 +500,7 @@ function reservationLifecycleDatabase() {
   const DB = {
     prepare(sql: string) {
       return {
+        run: async () => ({ success: true }),
         bind(...values: unknown[]) {
           return {
             sql,
