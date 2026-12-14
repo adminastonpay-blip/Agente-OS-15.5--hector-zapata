@@ -86,7 +86,8 @@ export default {
       const ok = resolved.status === 200 && identity.identity?.status === "suspended" &&
         identity.version === 3 && crossTenant.status === 404 && events.events?.length === 3 &&
         head.status === 200 && headBody.version === 3 &&
-        headBody.event_hash === events.events?.[2]?.event_hash;
+        headBody.event_hash === events.events?.[2]?.event_hash &&
+        events.registry_version === 3 && events.events?.[2]?.previous_event_hash === events.events?.[1]?.event_hash;
       return Response.json({ ok, status: resolved.status, lifecycle: identity.identity?.status,
         crossTenantStatus: crossTenant.status, historyLength: events.events?.length,
         headVersion: headBody.version }, { status: ok ? 200 : 500 });
