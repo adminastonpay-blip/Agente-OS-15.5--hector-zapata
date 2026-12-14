@@ -501,6 +501,8 @@ function reservationLifecycleDatabase() {
       return {
         bind(...values: unknown[]) {
           return {
+            sql,
+            values,
             run: async () => {
               if (sql.includes("INSERT INTO decision_certificate_reservations")) {
                 const [reservation_id, tenant, replay_key, request_digest, decision_id, created_at, updated_at] = values;
