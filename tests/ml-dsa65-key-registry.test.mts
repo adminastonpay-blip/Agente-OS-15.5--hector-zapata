@@ -400,6 +400,41 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
   assert.equal((await newAfterOverlap.json() as any).key.status, "active");
 });
 
+test("Q0.5: refuses key rotation when issuer identity is suspended", async () => {
+  const issuer = { status: "active" };
+  const { registry, sql } = createRegistry(new MemorySql(), issuer);
+
+  const oldRegistered = await post(registry, "/v1/events/append",
+    await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-alpha", "mldsa65-key-old"));
+  assert.equal(oldRegistered.status, 201);
+  let head = (await oldRegistered.json() as any).event_hash;
+
+  const oldActivated = await post(registry, "/v1/events/append",
+    await makeEvent("KEY_ACTIVATED", 2, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-old"));
+  assert.equal(oldActivated.status, 201);
+  head = (await oldActivated.json() as any).event_hash;
+
+  const newRegistered = await post(registry, "/v1/events/append",
+    await makeEvent("KEY_REGISTERED", 3, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-new"));
+  assert.equal(newRegistered.status, 201);
+  head = (await newRegistered.json() as any).event_hash;
+
+  issuer.status = "suspended";
+  const rotation = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-new");
+  rotation.rotation = {
+    replaces_key_id: "mldsa65-key-old",
+    overlap_until: "2026-12-09T10:06:00.000Z",
+  };
+  const { approval, ...command } = rotation as any;
+  const { command_digest: _digest, ...approvedFields } = approval;
+  rotation.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
+
+  const response = await post(registry, "/v1/events/append", rotation);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json() as any).error, "mldsa65_issuer_not_active_or_scope_mismatch");
+  assert.equal(sql.rows.length, 3);
+});
+
 test("Q0.5: rotation cannot replace a key from another issuer or tenant", async () => {
   const { registry } = createRegistry();
 
