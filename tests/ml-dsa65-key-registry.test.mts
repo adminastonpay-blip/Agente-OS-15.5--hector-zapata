@@ -70,7 +70,7 @@ function createRegistry(
   };
   const registry = new MlDsa65KeyRegistry(
     { storage: { sql } } as any,
-    { ISSUER_IDENTITY_STORE: identityNamespace },
+    { ISSUER_IDENTITY_STORE: identityNamespace } as any,
   );
   return { registry, sql };
 }
