@@ -41,6 +41,7 @@ function decodeBase64Url(value: string): Uint8Array {
 function validRecord(value: unknown): value is TrustedProofRecord {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
+  const correlation = r.correlation as Record<string, unknown> | undefined;
   return typeof r.operation_id === "string" && ID.test(r.operation_id) &&
     typeof r.tenant_id === "string" && r.tenant_id.length > 0 &&
     typeof r.actor_id === "string" && r.actor_id.length > 0 &&
@@ -58,9 +59,9 @@ function validRecord(value: unknown): value is TrustedProofRecord {
     typeof r.evidence_digest === "string" && DIGEST.test(r.evidence_digest) &&
     Array.isArray(r.evidence_refs) && r.evidence_refs.length <= 64 &&
     r.evidence_refs.every((ref) => typeof ref === "string" && ID.test(ref)) &&
-    (r.correlation === undefined || (!!r.correlation &&
-      typeof r.correlation.trace_id === "string" && /^[a-f0-9]{32}$/.test(r.correlation.trace_id) &&
-      typeof r.correlation.request_span_id === "string" && /^[a-f0-9]{16}$/.test(r.correlation.request_span_id)));
+    (correlation === undefined || (!!correlation &&
+      typeof correlation.trace_id === "string" && /^[a-f0-9]{32}$/.test(correlation.trace_id) &&
+      typeof correlation.request_span_id === "string" && /^[a-f0-9]{16}$/.test(correlation.request_span_id)));
 }
 
 /**
