@@ -241,7 +241,6 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
     event.issuer_id === issuerId &&
     event.rotation?.replaces_key_id === keyId
   )?.rotation?.overlap_until ?? null;
-  if (rotationExpiry !== null && Date.parse(rotationExpiry) <= now) retiredAt = rotationExpiry;
   let revokedAt: string | null = null;
   let compromiseAt: string | null = null;
   let status: ProjectedKey["status"] = "retired";
@@ -265,6 +264,12 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
     }
   }
   if (!activatedAt) throw new Error("mldsa65_registry_key_not_activated");
+
+  // Apply automatic overlap expiry only after replaying the append-only lifecycle.
+  // Seeding retiredAt before replay would make the earlier activation look invalid.
+  if (retiredAt === null && rotationExpiry !== null && Date.parse(rotationExpiry) <= now) {
+    retiredAt = rotationExpiry;
+  }
 
   // Trust-state precedence is independent of event arrival order: a declared
   // compromise must never be hidden by a later retirement or revocation event.
