@@ -164,7 +164,7 @@ test("Q0.5: refuses key activation when issuer identity is suspended", async () 
   const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
   assert.equal(registered.status, 201);
   const hash = (await registered.json() as any).event_hash;
-  const suspendedRegistry = createRegistry(new MemorySql(), "suspended").registry;
+  const suspendedRegistry = createRegistry(sql, "suspended").registry;
   const activation = await post(suspendedRegistry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, hash));
   assert.equal(activation.status, 403);
 });
