@@ -371,8 +371,9 @@ test("Q0.5: controlled key rotation preserves issuer identity and enforces the a
     tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-new",
   });
   assert.equal((await oldDuringOverlap.json() as any).key.status, "active");
-  assert.equal((await newDuringOverlap.json() as any).key.status, "active");
-  assert.equal((await newDuringOverlap.json() as any).key.issuer_id, "issuer-alpha");
+  const newDuringOverlapBody = await newDuringOverlap.json() as any;
+  assert.equal(newDuringOverlapBody.key.status, "active");
+  assert.equal(newDuringOverlapBody.key.issuer_id, "issuer-alpha");
 
   const earlyRetirement = await makeEvent("KEY_RETIRED", 5, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-old");
   const rejected = await post(registry, "/v1/events/append", earlyRetirement);
