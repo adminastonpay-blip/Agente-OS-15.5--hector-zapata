@@ -3,7 +3,7 @@ import { AupcReceiptStore } from "../../src/do/aupc-receipt-store.ts";
 export { AupcReceiptStore };
 
 const digest = "a".repeat(64);
-function claim(tenantId: string, receiptId: string) {
+function claim(tenantId: string, receiptId: string, version: "1.0.0" | "1.1.0" = "1.0.0") {
   return {
     tenant_id: tenantId,
     operation_id: "miniflare-op-0001",
@@ -14,6 +14,9 @@ function claim(tenantId: string, receiptId: string) {
       algorithm: "Ed25519",
       signature: "test-signature",
       payload: {
+        ...(version === "1.1.0" ? { schema_version: version, correlation: {
+          trace_id: "1".repeat(32), request_span_id: "2".repeat(16),
+        } } : {}),
         receipt_type: "ASTON_AUPC",
         tenant_id: tenantId,
         receipt_id: receiptId,
@@ -39,12 +42,23 @@ export default {
 
       if (mode === "seed") {
         const a = await post(tenantA, "/claim", claim("tenant-a", "receipt-a"));
+        const v11 = await post(tenantA, "/claim", {
+          ...claim("tenant-a", "receipt-v11", "1.1.0"), operation_id: "miniflare-op-0002",
+        });
+        const malformed = await post(tenantA, "/claim", {
+          ...claim("tenant-a", "receipt-bad", "1.1.0"), operation_id: "miniflare-op-0003",
+          envelope: { ...claim("tenant-a", "receipt-bad", "1.1.0").envelope,
+            payload: { ...claim("tenant-a", "receipt-bad", "1.1.0").envelope.payload,
+              correlation: { trace_id: "bad", request_span_id: "2".repeat(16) } } },
+        });
         const b = await post(tenantB, "/claim", claim("tenant-b", "receipt-b"));
         const aBody = await a.json() as any;
         const bBody = await b.json() as any;
+        const v11Body = await v11.json() as any;
         const ok = a.status === 201 && aBody.created === true &&
+          v11.status === 201 && v11Body.created === true && malformed.status === 400 &&
           b.status === 201 && bBody.created === true;
-        return Response.json({ ok, tenantA: aBody, tenantB: bBody }, { status: ok ? 200 : 500 });
+        return Response.json({ ok, tenantA: aBody, tenantA_v11: v11Body, malformedStatus: malformed.status, tenantB: bBody }, { status: ok ? 200 : 500 });
       }
 
       const duplicate = await post(tenantA, "/claim", claim("tenant-a", "receipt-a-retry"));
