@@ -96,6 +96,14 @@ export function authorizeApiRequest(
     return { allowed: true };
   }
 
+  // Ambiguous DC-1 signing reservations may only be terminally quarantined by an Access issuer administrator.
+  if (method === "POST" && path === "/v1/provenance/reservations/quarantine") {
+    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
+    return identity.method === "access" && identity.roles.includes("issuer_admin")
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+
   // Issuer lifecycle operations use narrowly scoped, independently authenticated roles.
   if (method === "GET" && path === "/v1/issuer-identities/history") {
     if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
