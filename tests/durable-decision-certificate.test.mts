@@ -733,7 +733,7 @@ test("SIGNING quarantine is tenant-scoped, audited, terminal, and idempotent", a
 test("SIGNING quarantine cannot affect a different tenant reservation", async () => {
   const DB = {
     prepare(_sql: string) {
-      return { bind(..._values: unknown[]) { return { run: async () => ({ success: true }), first: async () => null }; } };
+      return { run: async () => ({ success: true }), bind(..._values: unknown[]) { return { run: async () => ({ success: true }), first: async () => null }; } };
     },
     batch: async (_statements: unknown[]) => [],
   };
