@@ -227,13 +227,8 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
  * Dedicated ML-DSA-65 public-key registry. Keep the Ed25519 SovereignKeyRegistry
  * unchanged; this Durable Object has its own namespace, schema and tenant-scoped API.
  */
-interface IssuerIdentityNamespace {
-  idFromName(name: string): unknown;
-  get(id: unknown): { fetch(input: Request | string, init?: RequestInit): Promise<Response> };
-}
-
 interface MlDsa65RegistryEnv {
-  ISSUER_IDENTITY_STORE: IssuerIdentityNamespace;
+  ISSUER_IDENTITY_STORE: DurableObjectNamespace;
 }
 
 export class MlDsa65KeyRegistry {
