@@ -216,6 +216,14 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
     }
   }
   if (!activatedAt) throw new Error("mldsa65_registry_key_not_activated");
+
+  // Trust-state precedence is independent of event arrival order: a declared
+  // compromise must never be hidden by a later retirement or revocation event.
+  if (compromiseAt !== null) status = "compromised";
+  else if (revokedAt !== null) status = "revoked";
+  else if (retiredAt !== null) status = "retired";
+  else status = "active";
+
   return {
     tenant_id: tenantId, issuer_id: issuerId, key_id: keyId,
     ...registered.public_key, status, valid_from: activatedAt, valid_until: retiredAt,
