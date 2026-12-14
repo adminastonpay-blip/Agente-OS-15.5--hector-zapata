@@ -73,3 +73,44 @@ This work does not:
 ## 7. Exit criteria
 
 This design gate can be marked complete only when the resource inventory in section 4 is backed by current read-only evidence and a reviewed, isolated configuration/test PR exists. Integration staging itself remains **NOT PROVISIONED / NOT DEPLOYED** until a separate release approval and successful deployment verification.
+
+
+## 8. Live Cloudflare inventory results — 2026-12-14
+
+**Verification window:** 2026-12-14 15:26 UTC. Read-only Cloudflare API, Worker architecture diagrams, and D1 Studio catalog inspection. No resources, bindings, secrets, routes, queues, databases, or deployments were modified.
+
+### Worker identity and binding findings
+
+- `aston-engineering-api-staging` is deployed, but its live `DB` binding points to `db1`, which is also the production Worker database. It is not an isolated integration environment.
+- Exact Cloudflare Worker searches found no deployed `aston-os-21x-audit-only-staging`, `aston-os-21x-audit-staging`, or `aston-os-15-5-integration-staging`.
+- The source-level audit-only config/workflow exists, but its remote Worker is not present under the expected identity. Do not claim Profile A deployed.
+- The deployed engineering staging Worker has no bound secrets in the secret-name inventory. Production secret names returned `AUDIT_SECRET`; no secret values were read.
+- The production Worker currently owns the enumerated Durable Object namespaces. No separate integration namespace set was found.
+
+### D1 catalog results
+
+Direct D1 Studio catalog inspection:
+- `aston-rag-staging-db`: 21 application tables.
+- `db1`: 2 application tables.
+- `aston_vbc_registry`: 3 application tables.
+- `d1-aston`: 0 application tables.
+
+The Cloudflare D1 list metadata's deprecated `num_tables` field returned zero for all listed databases, so direct catalog inspection is the authoritative count in this evidence record. The 21-table database is a candidate only. Schema/query compatibility and migration history still require comparison; no remote migration or write was run.
+
+### Queue results
+
+The account contains seven queues. `aston-global-queue-preview` has one consumer, the production Worker, and no producer listed. `aston-global-queue` has the production Worker as both producer and consumer. No separate integration queue/consumer was found. The shared Preview queue is explicitly rejected for integration staging.
+
+### Vectorize results
+
+`aston-rag-staging-index` exists with 1024 dimensions, cosine metric, and zero vectors. The account metadata does not establish embedding model/version compatibility or tenant isolation. Do not mark the RAG resource ready.
+
+### Gate decision
+
+- D1 candidate identified, but compatibility not proven.
+- Queue isolation gate failed: Preview queue is consumed by production.
+- Vectorize candidate exists but is empty and model compatibility is unverified.
+- Integration Worker identity and dedicated Durable Object namespaces are absent.
+- No secret, route, or deployment approval is implied by this inventory.
+
+**Result: implementation gate remains BLOCKED.** Next code change must remain static/test-only until a dedicated queue/resource contract and complete isolation evidence exist. Do not modify `aston-engineering-api-staging`, production `DB → db1`, or any live Cloudflare resource.
