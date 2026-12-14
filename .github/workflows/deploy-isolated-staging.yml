@@ -33,6 +33,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # Fail closed before any remote migration or deployment. The current preview
+      # queue is consumed by production; only a dedicated integration queue is allowed.
+      - name: Enforce isolated staging resource boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const config = fs.readFileSync('wrangler.staging.toml', 'utf8');
+          const expectedDatabaseId = '457d72d6-388b-4dad-bdd0-b32d3e905e00';
+          const expectedDatabaseName = 'aston-rag-staging-db';
+          const expectedQueue = 'aston-os-15-5-integration-staging';
+          const forbiddenQueue = 'aston-global-queue-preview';
+          const databaseId = config.match(/^database_id\s*=\s*["']([^"']+)["']/m)?.[1];
+          const databaseName = config.match(/^database_name\s*=\s*["']([^"']+)["']/m)?.[1];
+          const queues = [...config.matchAll(/^queue\s*=\s*["']([^"']+)["']/gm)].map((m) => m[1]);
+
+          if (databaseId !== expectedDatabaseId || databaseName !== expectedDatabaseName) {
+            console.error('::error::Staging D1 identity mismatch; remote migrations and deployment are blocked.');
+            process.exit(1);
+          }
+          if (queues.length !== 2 || queues.some((queue) => queue !== expectedQueue) || queues.includes(forbiddenQueue)) {
+            console.error('::error::A dedicated staging queue is required for both producer and consumer. The production-consumed preview queue is forbidden.');
+            process.exit(1);
+          }
+          console.log('Staging D1 identity and dedicated queue boundary validated.');
+          NODE
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
