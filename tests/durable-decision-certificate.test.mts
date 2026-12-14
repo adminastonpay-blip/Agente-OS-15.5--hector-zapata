@@ -552,7 +552,7 @@ function reservationLifecycleDatabase() {
             status: "PENDING", attempts: 0, created_at, updated_at,
           };
         } else if (statement.sql.includes("UPDATE decision_certificate_reservations")) {
-          if (state.reservation) state.reservation.status = String(v.includes("ISSUED") ? "ISSUED" : "ARCHIVE_PENDING");
+          if (state.reservation) state.reservation.status = statement.sql.includes("SET status = 'ISSUED'") ? "ISSUED" : "ARCHIVE_PENDING";
         } else if (statement.sql.includes("UPDATE decision_certificate_issuance")) {
           if (state.issuance) state.issuance.status = "ISSUED";
         } else if (statement.sql.includes("UPDATE decision_certificate_outbox")) {
