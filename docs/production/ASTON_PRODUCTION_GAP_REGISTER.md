@@ -163,3 +163,79 @@ This register reflects a read-only engineering audit snapshot dated 2026-12-11. 
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-12-11 | Initial master register created from the read-only production-readiness audit. |
+
+
+## 10. Live Cloudflare evidence addendum — staging isolation inventory (2026-12-14)
+
+**Verification window:** 2026-12-14 15:26 UTC (read-only Cloudflare API and D1 Studio inspection).  
+**Account scope:** the existing ASTON Cloudflare account.  
+**Change boundary:** no Cloudflare resources, bindings, secrets, routes, databases, queues, or deployments were modified. No secret values were read.
+
+### Confirmed runtime identity and isolation findings
+
+- The deployed Worker `aston-engineering-api-staging` exists (deployment ID `fa78eabb-2ad0-40e8-803a-fc3f6381e144`) and its live `DB` binding points to `db1` (database ID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`).
+- The production Worker `agente-os-15-5-hector-zapata` also has `DB → db1`. Production binding was inspected only and left unchanged. Therefore PROD-002 remains a confirmed P0 isolation blocker.
+- Exact Worker searches returned no deployed Worker for `aston-os-21x-audit-only-staging`, `aston-os-21x-audit-staging`, or `aston-os-15-5-integration-staging`. The source-level audit-only deployment workflow/config is not evidence that Profile A is deployed. The integration profile is not deployed.
+- The existing `aston-engineering-api-staging` Worker has no bound secrets according to the secret-name inventory. The production Worker secret-name inventory returned `AUDIT_SECRET` only. Secret values were not requested or exposed by this inventory.
+- The deployed production Worker is connected to eight Durable Object namespaces (SafetyInterlock, MissionBrain, AgentNode, Supervisor, SessionMemory, GraphResolver, SimulationTwin, ReplayGuard). The account namespace inventory did not show separate integration-staging namespaces.
+
+### D1 catalog evidence
+
+Direct read-only D1 Studio catalog queries returned:
+- `aston-rag-staging-db`: 21 application tables.
+- `db1`: 2 application tables (`aston_engineering_audit`, `aston_engineering_tasks`).
+- `aston_vbc_registry`: 3 application tables.
+- `d1-aston`: 0 application tables.
+
+The D1 account-list metadata reported deprecated `num_tables: 0` for these resources; direct `sqlite_master` catalog results are the evidence used for the table counts above. The 21-table candidate is separate from `db1`, but table counts do not prove runtime query compatibility, migration parity, or ownership approval. PROD-003 remains OPEN.
+
+### Queue topology evidence
+
+- The account inventory returned seven Queues.
+- `aston-global-queue-preview` has one configured consumer: production Worker `agente-os-15-5-hector-zapata`; no producer was listed for this queue.
+- `aston-global-queue` has the production Worker as both producer and consumer.
+- The live production Worker diagram also showed the Preview queue as an incoming relationship. Do not attach it to integration staging.
+- Other queues in the account inventory also have production consumers. No dedicated integration queue/consumer was identified or provisioned. PROD-012 remains OPEN.
+
+### Vectorize evidence
+
+- `aston-rag-staging-index` exists with 1024 dimensions and metric `cosine`.
+- Its live index info reports `vectorCount: 0`.
+- Embedding model/version compatibility and tenant-filter behavior were not established by the index metadata. It is not accepted as a ready RAG integration resource. PROD-011 remains OPEN.
+
+### Updated register disposition
+
+| Finding | Updated evidence disposition | Status |
+|---|---|---|
+| PROD-002 | Shared `db1` binding is confirmed for production and deployed staging candidate; approved audit-only and integration Worker identities are absent from the account search. | OPEN — confirmed P0 blocker |
+| PROD-003 | Current D1 catalogs enumerated; schema/query/migration compatibility still unproven. | OPEN |
+| PROD-011 | Candidate Vectorize index exists but contains zero vectors; model compatibility and isolated binding unproven. | OPEN |
+| PROD-012 | Preview queue consumer is production; no dedicated integration queue found. | OPEN |
+| PROD-004 | Production binding inventory refreshed; required resource/code dependency matrix and live end-to-end tests remain incomplete. | OPEN |
+
+**Decision:** production remains **NO-GO**. Integration staging remains **NOT PROVISIONED / NOT DEPLOYED**. Audit-only staging remains **NOT DEPLOYED / NOT VERIFIED**. Do not change the deployed staging candidate's D1 binding or deploy either profile until a reviewed isolated configuration, resource ownership, route/secret boundaries, and rollback plan are accepted under a separate explicit release approval.
+
+
+## 11. D1 schema and staging-config validation addendum — 2026-12-14
+
+**Verification:** read-only D1 Studio catalog inspection and repository source comparison. No D1 writes or migrations executed.
+
+### D1 schema findings
+
+- The canonical `schema.sql` contains 21 application tables and 21 indexes (42 schema objects).
+- `migrations-staging/0001_staging_baseline.sql` contains the same 42 objects; normalized CREATE TABLE/INDEX definitions match the canonical source exactly.
+- Live `aston-rag-staging-db` contains the same 21 application table names and 21 expected application indexes, plus Cloudflare's internal `_cf_KV` table.
+- Live `db1` contains only `aston_engineering_audit` and `aston_engineering_tasks` plus Cloudflare's internal `_cf_KV`; it is not a candidate for ASTON RAG schema.
+- The live staging catalog query did not find a `d1_migrations` table. Therefore migration-history provenance is not established, even though the current application table/index inventory aligns with the canonical baseline. Do not infer that Wrangler has safely applied this migration or that a migration ledger exists.
+- No data rows, production data, or migration statements were read or changed.
+
+**Disposition:** the staging D1 schema shape is a promising candidate match to the canonical baseline, but migration history and non-destructive upgrade behavior remain unverified. PROD-003 stays OPEN pending a documented migration ledger/ownership check and a safe rehearsal in a disposable isolated D1.
+
+### Staging config safety finding
+
+- The tracked `wrangler.staging.toml` declares `aston-global-queue-preview` as both producer and consumer.
+- Live Cloudflare inventory shows that queue has the production Worker as its configured consumer. This contradicts the file's comments claiming a dedicated isolated Preview queue.
+- Therefore `wrangler.staging.toml` is **NOT SAFE TO DEPLOY** as an isolated integration/staging profile. Do not deploy it, and do not attach its queue to any staging Worker until a separately owned queue and producer/consumer contract are provisioned and verified under explicit approval.
+- The audit-only profile is a separate configuration and is not evidence of a deployed Worker.
+
+**Disposition:** PROD-002 and PROD-012 remain OPEN. No configuration or remote resource was changed in this verification.
