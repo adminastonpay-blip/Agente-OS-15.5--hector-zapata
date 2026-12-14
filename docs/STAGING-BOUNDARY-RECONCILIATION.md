@@ -55,3 +55,33 @@ Do not silently choose one profile or repurpose the existing Worker. Establish t
 ## Change boundary
 
 This investigation branch adds documentation only. It does not alter `wrangler.toml`, `wrangler.staging.toml`, application code, migrations, production resources, Cloudflare bindings, queue consumers, or secrets.
+
+
+## Live Cloudflare reconciliation — 2026-12-14
+
+**Read-only verification only.** The following observations were collected from the connected Cloudflare account on 2026-12-14. No binding, database, Worker, secret, queue, or deployment was changed.
+
+### Actual deployed Worker identities and D1 bindings
+
+- The account's deployed staging candidate inspected was `aston-engineering-api-staging`. Its live `DB` binding points to `db1` (database ID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`).
+- The production Worker `agente-os-15-5-hector-zapata` also points to `db1`. Its live binding was read only and left unchanged.
+- The repository's `wrangler.staging.toml` names a different Worker: `aston-os-21x-audit-staging`. It configures `DB` to `aston-rag-staging-db`, but also configures the shared Preview queue `aston-global-queue-preview`, Vectorize, AI, and Durable Objects.
+- Therefore, the live Worker named `aston-engineering-api-staging` is not proven to be the deployment target described by `wrangler.staging.toml`. Do not change its live binding based only on the file's staging database declaration.
+
+### Live D1 catalog comparison
+
+- `aston-rag-staging-db` exists in the intended account (ID `457d72d6-388b-4dad-bdd0-b32d3e905e00`) and currently contains 21 application tables.
+- `db1` currently contains two application tables: `aston_engineering_audit` and `aston_engineering_tasks`.
+- The staging database's live table definitions match the 21-table staging/application schema family, while `db1` is a separate, much smaller catalog. Table counts alone do not prove that the deployed staging Worker can safely use the staging database or that its routes and queue consumers are isolated.
+
+### Activation / API blocker
+
+- Cloudflare's Analytics Engine dashboard displayed an activation failure: “Something went wrong enabling Analytics Engine. Please try again later.”
+- The connected Cloudflare read-only SQL API attempt returned HTTP 403 Authorization error, although Worker inventory and dataset introspection were available.
+- No additional API token was created. A Cloudflare feedback report was submitted for the SQL authorization mismatch (submission ID `f939f7a8-f420-477c-b3a7-ba25302a90d9`).
+
+### Updated decision
+
+**Stage 3 remains BLOCKED / NOT CLOSED.** The immediate blocker is not merely the Analytics Engine activation: there is also a deployment-identity mismatch between the live Worker inspected and the Worker named in the repository staging configuration, plus an existing documented conflict between the audit-only runbook and integration bindings/routes.
+
+Before any live binding change, establish which staging profile is intended, reconcile its exact Worker name and deploy command, confirm route/queue isolation, and review a rollback path. Keep production `DB → db1` unchanged. Do not deploy, migrate, or change bindings as part of this reconciliation.
