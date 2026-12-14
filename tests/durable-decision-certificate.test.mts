@@ -679,6 +679,8 @@ test("SIGNING quarantine is tenant-scoped, audited, terminal, and idempotent", a
         run: async () => ({ success: true }),
         bind(...values: unknown[]) {
           return {
+            sql,
+            values,
             run: async () => ({ success: true }),
             first: async () => {
               if (sql.includes("SELECT reservation_id, status FROM decision_certificate_reservations")) {
