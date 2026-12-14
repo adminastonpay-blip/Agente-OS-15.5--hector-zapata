@@ -3,7 +3,7 @@ import {
   type MlDsa65PublicKeyRegistration,
 } from "../crypto/ml-dsa65-public-key-contract";
 
-type EventType = "KEY_REGISTERED" | "KEY_ACTIVATED" | "KEY_RETIRED" | "KEY_REVOKED" | "KEY_COMPROMISE_DECLARED";
+type EventType = "KEY_REGISTERED" | "KEY_ACTIVATED" | "KEY_ROTATED_IN" | "KEY_RETIRED" | "KEY_REVOKED" | "KEY_COMPROMISE_DECLARED";
 
 interface PublicKeyDescriptor {
   profile_id: "aston.sig.ml-dsa-65.v1";
@@ -29,6 +29,7 @@ interface RegistryEvent {
   approval: { approver_id: string; reference: string; command_digest: string };
   reason_code: string;
   public_key?: PublicKeyDescriptor;
+  rotation?: { replaces_key_id: string; overlap_until: string };
   event_hash?: string;
 }
 
@@ -70,7 +71,7 @@ const EVENT_TYPES: EventType[] = [
 const TOP_LEVEL_KEYS = [
   "schema_version", "event_id", "registry_id", "tenant_id", "issuer_id", "key_id",
   "event_type", "version", "previous_event_hash", "effective_at", "recorded_at",
-  "actor", "approval", "reason_code", "public_key", "event_hash",
+  "actor", "approval", "reason_code", "public_key", "rotation", "event_hash",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,6 +139,19 @@ function validEventShape(value: unknown): value is RegistryEvent {
   } else if (event.public_key !== undefined) {
     return false;
   }
+
+  if (event.event_type === "KEY_ROTATED_IN") {
+    if (!isRecord(event.rotation) ||
+        Object.keys(event.rotation).some((key) => !["replaces_key_id", "overlap_until"].includes(key)) ||
+        typeof event.rotation.replaces_key_id !== "string" ||
+        !ID.test(event.rotation.replaces_key_id) ||
+        event.rotation.replaces_key_id === event.key_id ||
+        typeof event.rotation.overlap_until !== "string" ||
+        !Number.isFinite(Date.parse(event.rotation.overlap_until)) ||
+        Date.parse(event.rotation.overlap_until) < Date.parse(event.effective_at)) return false;
+  } else if (event.rotation !== undefined) {
+    return false;
+  }
   return true;
 }
 
@@ -168,18 +182,46 @@ function validateTransition(history: RegistryEvent[], next: RegistryEvent): bool
   );
   if (next.event_type === "KEY_REGISTERED") return events.length === 0;
   if (!events.some((event) => event.event_type === "KEY_REGISTERED")) return false;
+
   if (next.event_type === "KEY_ACTIVATED") {
-    return !events.some((event) => ["KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"].includes(event.event_type));
+    return !events.some((event) => ["KEY_ACTIVATED", "KEY_ROTATED_IN", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"].includes(event.event_type));
   }
+
+  if (next.event_type === "KEY_ROTATED_IN") {
+    if (events.some((event) => ["KEY_ACTIVATED", "KEY_ROTATED_IN", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"].includes(event.event_type))) return false;
+    const predecessorId = next.rotation!.replaces_key_id;
+    const predecessor = history.filter((event) =>
+      event.tenant_id === next.tenant_id && event.issuer_id === next.issuer_id && event.key_id === predecessorId
+    );
+    if (!predecessor.some((event) => event.event_type === "KEY_REGISTERED") ||
+        !predecessor.some((event) => event.event_type === "KEY_ACTIVATED") ||
+        predecessor.some((event) => ["KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"].includes(event.event_type))) return false;
+    if (history.some((event) =>
+      event.event_type === "KEY_ROTATED_IN" &&
+      event.tenant_id === next.tenant_id &&
+      event.issuer_id === next.issuer_id &&
+      event.rotation?.replaces_key_id === predecessorId
+    )) return false;
+    return Date.parse(next.rotation!.overlap_until) >= Date.parse(next.effective_at);
+  }
+
   if (next.event_type === "KEY_RETIRED") {
-    return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
-      !events.some((event) => ["KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type));
+    if (!events.some((event) => event.event_type === "KEY_ACTIVATED" || event.event_type === "KEY_ROTATED_IN") ||
+        events.some((event) => ["KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type))) return false;
+    const rotation = history.find((event) =>
+      event.event_type === "KEY_ROTATED_IN" &&
+      event.tenant_id === next.tenant_id &&
+      event.issuer_id === next.issuer_id &&
+      event.rotation?.replaces_key_id === next.key_id
+    );
+    return !rotation || Date.parse(next.effective_at) >= Date.parse(rotation.rotation!.overlap_until);
   }
+
   if (next.event_type === "KEY_REVOKED") {
-    return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
+    return events.some((event) => event.event_type === "KEY_ACTIVATED" || event.event_type === "KEY_ROTATED_IN") &&
       !events.some((event) => event.event_type === "KEY_REVOKED");
   }
-  return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
+  return (events.some((event) => event.event_type === "KEY_ACTIVATED" || event.event_type === "KEY_ROTATED_IN")) &&
     !events.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
 }
 
@@ -197,7 +239,7 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
   let compromiseAt: string | null = null;
   let status: ProjectedKey["status"] = "retired";
   for (const event of history) {
-    if (event.event_type === "KEY_ACTIVATED") {
+    if (event.event_type === "KEY_ACTIVATED" || event.event_type === "KEY_ROTATED_IN") {
       if (activatedAt !== null || revokedAt !== null || retiredAt !== null) throw new Error("mldsa65_registry_transition_invalid");
       activatedAt = event.effective_at;
       status = "active";
