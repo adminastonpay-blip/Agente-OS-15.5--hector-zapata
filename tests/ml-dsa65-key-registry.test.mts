@@ -415,6 +415,8 @@ test("Q0.5: predecessor key is automatically retired after overlap expiry withou
   head = (await newRegistered.json() as any).event_hash;
   const rotated = await makeEvent("KEY_ROTATED_IN", 4, head, "tenant-alpha", "issuer-alpha", "mldsa65-key-current");
   rotated.rotation = { replaces_key_id: "mldsa65-key-expired", overlap_until: "2000-01-01T00:00:00.000Z" };
+  // Keep overlap_until after the event effective time so production validation accepts the rotation.
+  rotated.effective_at = "1999-12-31T23:59:00.000Z";
   const { approval, ...command } = rotated as any;
   const { command_digest: _digest, ...approvedFields } = approval;
   rotated.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
