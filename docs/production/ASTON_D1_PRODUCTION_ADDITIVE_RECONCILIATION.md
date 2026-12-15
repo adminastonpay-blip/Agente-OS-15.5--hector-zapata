@@ -73,7 +73,7 @@ A production-like fixture created only the two known Engineering tables, empty a
 
 ### CI status
 
-At PR head `d3fab232a6e16d74936f991a0010a9ab913ddca5`, the Snyk status is **success**. The latest GitHub Actions runs completed with failures: Cloudflare CI `49515910102`, Supply Chain Assurance `49515910666`, Secret Leak Scan `49515909957`, Dependency Vulnerability Audit `49515910047`, RAG Tenant Isolation `49515910026`, Observability `49515910043`, Engineering API CI `49515909981`, staging validation `49515909953` and audit-only staging validation `49515910069`, plus P1 integration workflows `49515909952` and `49515909941`. GitHub returned no job-step/log payloads for these failures, so the causes are **INDETERMINATE**. The base commit had earlier successful Cloudflare CI and assurance runs. A new local-only D1 migration contract test has been wired into Cloudflare CI; the connector does not expose whether the failed job reached that step. The PR remains draft and must not be merged until CI failures are explained and required checks pass.
+At PR head `9a14a29dec1a0d623a38eb7871f7c1544611a1e6`, all **11 required GitHub Actions workflows** were rerun and reported successful: Cloudflare CI, Supply Chain Assurance, Secret Leak Scan, Dependency Vulnerability Audit, RAG Tenant Isolation, Observability, Engineering API CI, both staging validation workflows, and both P1 integration workflows. This result applies only to that exact commit. Any subsequent commit, including schema-preflight hardening in this PR, must complete its own required checks before integration. The PR is open and not in draft; it remains unmerged. No production or staging D1 operation is authorized by this PR.
 
 ### Cleanup
 
