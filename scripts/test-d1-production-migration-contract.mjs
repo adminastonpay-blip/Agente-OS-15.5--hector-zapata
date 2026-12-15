@@ -97,6 +97,36 @@ try {
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_audit")[0].n, 0);
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_tasks")[0].n, 0);
   console.log("PASS original engineering tables preserved and untouched");
+  // A pre-existing table with the right name but wrong columns must stop migration 0001.
+  const mismatchDatabase = "aston-d1-production-mismatch-test";
+  const mismatchState = join(temp, "mismatch-state");
+  const mismatchConfig = join(root, ".wrangler-d1-mismatch-test-" + process.pid + "-" + randomUUID() + ".toml");
+  writeFileSync(mismatchConfig, [
+    'name = "aston-d1-production-mismatch-test"',
+    'main = "src/index.ts"',
+    'compatibility_date = "2026-12-01"',
+    "",
+    "[[d1_databases]]",
+    'binding = "DB"',
+    'database_name = "' + mismatchDatabase + '"',
+    'database_id = "00000000-0000-0000-0000-000000000098"',
+    "",
+  ].join("\n"));
+  try {
+    const mismatchRaw = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "CREATE TABLE documents (id TEXT PRIMARY KEY, incompatible_column TEXT);"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+    if (mismatchRaw.status !== 0) throw new Error((mismatchRaw.stdout || "") + (mismatchRaw.stderr || ""));
+    const mismatchRun = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", mismatchDatabase, "--config", mismatchConfig, "--local", "--persist-to", mismatchState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
+    const mismatchOutput = (mismatchRun.stdout || "") + "\n" + (mismatchRun.stderr || "");
+    if (mismatchRun.status === 0) throw new Error("Incompatible pre-existing schema unexpectedly passed.");
+    if (!/Schema mismatch for documents/.test(mismatchOutput)) throw new Error("Unexpected failure instead of schema mismatch:\n" + mismatchOutput);
+    const ledgerCheck = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "SELECT count(*) AS n FROM schema_migrations WHERE version='0001';", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+    if (ledgerCheck.status !== 0) throw new Error((ledgerCheck.stdout || "") + (ledgerCheck.stderr || ""));
+    if (!/"n"\s*:\s*0/.test(ledgerCheck.stdout)) throw new Error("Migration 0001 was incorrectly recorded after schema mismatch.");
+    console.log("PASS incompatible pre-existing table schema rejected before migration ledger insertion");
+  } finally {
+    rmSync(mismatchConfig, { force: true });
+    rmSync(mismatchState, { recursive: true, force: true });
+  }
 } finally {
   rmSync(config, { force: true });
   rmSync(temp, { recursive: true, force: true });
