@@ -38,7 +38,7 @@ All gates must be evidenced and approved before any production write:
 
 1. **Change authorization:** obtain explicit approval naming the exact production D1 ID, the exact migration versions, and the permitted execution window. General approval to continue ASTON work is insufficient.
 2. **Source pinning:** record the exact main commit and SHA-256 checksums of all three SQL files. The files must match the reviewed PR #322 content; any edit requires a new review.
-3. **Backup and recovery:** create a recoverable pre-change backup using a currently supported Cloudflare D1 procedure. Verify the backup artifact, record its location and integrity, and demonstrate the restoration procedure on a separate disposable D1. If backup/restore cannot be demonstrated, STOP — no production migration.
+3. **Backup, restore, and rollback:** a disposable logical export/import rehearsal passed on 2026-12-15 for a one-table synthetic fixture. Evidence: `docs/production/ASTON_D1_BACKUP_RESTORE_REHEARSAL_2026-12-15.md`. This proves the logical export/import path for that fixture only; it does not prove a complete production backup or a production rollback. A separate populated-disposable rollback/recovery rehearsal remains mandatory: capture a recovery point, apply a controlled change, execute the selected recovery procedure, and prove schema/data match the pre-change baseline. Document recovery semantics and data-loss window. If this is not demonstrated, STOP.
 4. **Fresh read-only inventory:** verify the target account ID and exact D1 UUID; inspect `sqlite_master`, `PRAGMA table_info` for the two existing Engineering tables, existing indexes, and whether `schema_migrations` already exists. Do not infer target identity from a database display name alone.
 5. **Drift check:** compare the live catalog with all 21 canonical and 18 runtime table contracts. Existing tables with missing, extra, reordered, or incompatible columns are a hard STOP; `CREATE TABLE IF NOT EXISTS` does not repair an existing table.
 6. **Data and tenant safety:** record row counts for existing application tables; confirm migration SQL contains no data rewrite, tenant backfill, or destructive DDL. Preserve both Engineering tables and all their rows.
@@ -61,7 +61,7 @@ The DDL is additive and uses `IF NOT EXISTS`. The ledger records version, SHA-25
 
 Stop immediately and do not proceed to the next migration if:
 - account ID or D1 UUID does not match the explicitly approved target;
-- backup/restore evidence is missing or invalid;
+- complete backup and recovery/rollback evidence is missing or invalid;
 - source commit or checksum differs from the reviewed version;
 - any pre-existing table or index has unexpected structure;
 - any table contract, constraint, index, or ledger verification fails;
@@ -69,7 +69,7 @@ Stop immediately and do not proceed to the next migration if:
 - a production/staging/rehearsal ID appears in the wrong target configuration;
 - any request would require a Worker deployment, binding change, secret change, or data rewrite.
 
-Do not attempt ad-hoc repair, DROP/ALTER, rollback SQL, or a second execution after an ambiguous result. Capture evidence and return to review.
+Do not attempt ad-hoc repair, DROP/ALTER, or import a logical SQL dump into a partially migrated live database as an improvised rollback. Capture evidence and return to review.
 
 ## 6. Post-execution acceptance criteria — future use only
 
@@ -89,4 +89,6 @@ A future, separately authorized production run can be marked complete only when:
 **Production migration: NOT RUN.**  
 **Staging migration: NOT RUN.**  
 **Worker deployment: NOT RUN.**  
-**Next authorized engineering task:** independently review the backup/restore method and implement/review a production-specific execution gate in a separate PR. Do not apply migrations until the explicit production authorization gate in section 3.1 is satisfied.
+**Logical backup/restore rehearsal:** PASS for the synthetic fixture only.  
+**Cloudflare-hosted rollback/recovery rehearsal:** OPEN — not yet proven.  
+**Next task:** execute a separate disposable populated-DB rollback/recovery rehearsal, then implement/review the production-specific execution gate in a separate PR. Do not apply migrations until every gate above and the explicit production authorization in section 3.1 are satisfied.
