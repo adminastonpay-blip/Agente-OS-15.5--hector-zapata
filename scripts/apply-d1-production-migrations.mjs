@@ -52,7 +52,7 @@ function tableContracts(sql) {
     for (; close < sql.length && depth > 0; close++) {
       const ch = sql[close];
       if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
-      else if (ch === "'" || ch === '"' || ch === """) quote = ch;
+      else if (ch === "'" || ch === '"' || ch === "`") quote = ch;
       else if (ch === "(") depth++;
       else if (ch === ")") depth--;
     }
@@ -63,7 +63,7 @@ function tableContracts(sql) {
     for (let i = 0; i <= body.length; i++) {
       const ch = body[i];
       if (q) { if (ch === q && body[i - 1] !== "\\") q = null; }
-      else if (ch === "'" || ch === '"' || ch === """) q = ch;
+      else if (ch === "'" || ch === '"' || ch === "`") q = ch;
       else if (ch === "(") nested++;
       else if (ch === ")") nested--;
       else if ((ch === "," && nested === 0) || i === body.length) {
@@ -85,8 +85,8 @@ function normalizeSchemaSql(sql) {
     .replace(/\s*([(),])\s*/g, "$1")
     .replace(/\s*;\s*$/, "")
     .trim()
-    .replace(/'([^']|'')*'|"([^"]|"")*"|"[^"]*"|[^'" "]+| /g, (part) =>
-      part.startsWith("'") || part.startsWith('"') || part.startsWith(""") ? part : part.toLowerCase());
+    .replace(/'([^']|'')*'|"([^"]|"")*"|[^'"]+|/g, (part) =>
+      part.startsWith("'") || part.startsWith('"') ? part : part.toLowerCase());
 }
 function schemaContracts(sql) {
   const contracts = [];
@@ -98,7 +98,7 @@ function schemaContracts(sql) {
     for (; close < sql.length && depth > 0; close++) {
       const ch = sql[close];
       if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
-      else if (ch === "'" || ch === '"' || ch === """) quote = ch;
+      else if (ch === "'" || ch === '"' || ch === "`") quote = ch;
       else if (ch === "(") depth++;
       else if (ch === ")") depth--;
     }
