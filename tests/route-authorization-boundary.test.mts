@@ -57,3 +57,14 @@ test("public API access remains an explicit path allowlist, not a wildcard", () 
   assert.doesNotMatch(access, /PUBLIC_(?:READ|POST)_PATHS\s*=\s*new Set\(\s*\[\s*"\*"/);
   assert.match(access, /identity\.method === "public" && hasPresentedCredentials\(req\)/);
 });
+
+test("public root and health responses expose liveness only, not deployment topology", () => {
+  const start = position(worker, 'if (path === "/" || path === "/health") {');
+  const end = position(worker.slice(start), '\n    }') + start;
+  const healthHandler = worker.slice(start, end);
+  assert.match(healthHandler, /ok: true/);
+  assert.match(healthHandler, /service: "ASTON OS"/);
+  for (const field of ["product:", "version:", "profile:", "pillars:", "bindings:", "risk:", "agents:", "chat_model:", "ai_bound:", "skills:"]) {
+    assert.doesNotMatch(healthHandler, new RegExp(field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+});

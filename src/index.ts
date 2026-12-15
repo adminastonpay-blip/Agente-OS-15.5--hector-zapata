@@ -417,37 +417,12 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
     if (auditAnchorVerification) return auditAnchorVerification;
 
     if (path === "/" || path === "/health") {
+      // Public liveness response only. Detailed deployment and binding diagnostics
+      // belong behind authenticated operational endpoints.
       return json({
         ok: true,
         service: "ASTON OS",
-        product: "Aston Risk Fabric",
         ts: Date.now(),
-        version: VERSION,
-        profile: env.DEPLOY_PROFILE ?? "21.6.3-cf-audit",
-        pillars: pillarStatus(env),
-        bindings: {
-          ai: !!env.AI,
-          session: !!env.SESSION,
-          db: !!env.DB,
-          etl_queue: !!env.ETL_QUEUE,
-        },
-        risk: {
-          assess: "/v1/risk/assess",
-          underwrite: "/v1/risk/underwrite",
-          envelopes: "/v1/risk/envelopes",
-          status: "/v1/risk/status",
-        },
-        agents: { plans: "/v1/agents/plans" },
-        tagline: "Models think. Agents act. Aston decides how much trust they deserve.",
-        chat_model: env.CHAT_MODEL,
-        ai_bound: !!env.AI,
-        skills: [
-          "risk-envelope-v1",
-          "arr-assess",
-          "governed-agents-exposure",
-          "decision-provenance",
-          "chat",
-        ],
       });
     }
 
