@@ -1,6 +1,6 @@
 # ASTON OS 15.5 — API_KEY consumer inventory
 
-**Evidence basis:** source inspection of current `main` plus a read-only metadata snapshot of the deployed primary Worker on 2026-12-08.  
+**Evidence basis:** source inspection of `main` at `5d6be8a751afaeafcbfda1a72444a0ed0ce3d948` plus a fresh read-only Cloudflare metadata query on 2026-12-15. The query read `/settings` and `/secrets` metadata only; credential values were not requested or emitted.  
 **Scope:** source-code references and deployed binding names/types only. External client inventory remains incomplete.  
 **Safety:** no credential values were copied into this document; no secrets were changed, rotated, or deployed.
 
@@ -27,6 +27,15 @@ A read-only Cloudflare settings query returned binding names and types only. It 
 | `AUDIT_SECRET` | `secret_text` | Separate secret; out of scope |
 
 The primary Worker settings response contained a plain-text `API_KEY` binding. Its value is intentionally not reproduced, hashed, or stored here. Treat it as potentially exposed.
+
+**Fresh verification (2026-12-15):** Cloudflare's live Worker `/settings` endpoint again reported `API_KEY` as `plain_text`, with no `secret_text` binding for that name. The live `/secrets` metadata list contained only `AUDIT_SECRET`. Neither `SENSOR_API_KEY` nor `PAYMENT_API_KEY` was present as a binding or listed secret. This confirms the credential blocker is still open; it does not establish which external clients currently use the legacy sensor fallback.
+
+A repeatable, redacted metadata-only check is now available:
+- `npm run test:credential-metadata-audit` — tests the sanitizer and API request behavior without contacting Cloudflare.
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_WORKER_NAME`, and `CLOUDFLARE_API_TOKEN` — supply these through a secure ephemeral environment, never command-line arguments or committed files.
+- `npm run audit:worker-credential-metadata` — prints binding names/types and secret names only; it never requests secret values.
+
+The audit token needs read access to Worker script settings and secret metadata. The script intentionally does not call any write, deploy, secret-value, or rotation endpoint.
 
 The absence of `SENSOR_API_KEY` in the binding metadata does not prove any specific sensor is using the fallback; it means the deployed Worker has not established a dedicated sensor binding in the inspected snapshot.
 
