@@ -62,6 +62,9 @@ jobs:
       - name: Security regression tests
         run: npm run test:security
 
+      - name: Audit-only route boundary regression tests
+        run: npm run test:staging-boundary
+
       - name: PII masking and HMAC secret regression tests
         run: node --experimental-loader ./tests/ts-loader.mjs --test tests/pii-secret-guard.test.mts
 
