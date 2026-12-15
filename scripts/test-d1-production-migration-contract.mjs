@@ -57,8 +57,8 @@ try {
   assert.equal(tables.length, 42, "Expected 2 preserved fixture tables + 21 canonical + 18 runtime + schema_migrations.");
   for (const name of ["aston_engineering_audit","aston_engineering_tasks","schema_migrations","decision_certificates","agent_passports","decision_certificate_issuance","decision_certificate_outbox","durable_decision_packages","decision_certificate_reservations","decision_certificate_reservation_events"]) assert.ok(tables.includes(name), "Missing table " + name);
   const indexes = rows("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name").map(x => x.name);
-  assert.equal(indexes.length, 39, "Expected 21 canonical and 18 runtime indexes.");
-  console.log("PASS table inventory: " + tables.length + " total; 39 explicit indexes");
+  assert.equal(indexes.length, 41, "Expected 39 migration indexes plus 2 preserved Engineering indexes.");
+  console.log("PASS table inventory: " + tables.length + " total; 39 migration indexes plus 2 preserved Engineering indexes");
   const passportCols = rows("PRAGMA table_info('agent_passports')").map(x => x.name);
   assert.deepEqual(passportCols, ["agent_id","tenant","payload","trust_score","updated_at"]);
   raw(["--command", [
@@ -92,7 +92,7 @@ try {
   raw(["--command", "INSERT INTO agent_plan_approvals (id,tenant,plan_id,plan_digest,approver_actor,auth_method,access_decision_id,created_at,expires_at) VALUES ('bad-auth','tenant-a','p','d','actor','api','access',1,2);"], 1);
   console.log("PASS CHECK constraints reject invalid durable-certificate status and approval auth method");
   const namedIndexes = rows("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'").length;
-  assert.equal(namedIndexes, 39, "Expected 39 canonical and runtime indexes.");
+  assert.equal(namedIndexes, 41, "Expected 39 migration indexes plus 2 preserved Engineering indexes.");
   console.log("PASS all required columns for 42 application tables and 39 explicit indexes verified");
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_audit")[0].n, 0);
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_tasks")[0].n, 0);
