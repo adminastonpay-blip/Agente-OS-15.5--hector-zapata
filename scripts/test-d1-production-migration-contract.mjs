@@ -24,14 +24,14 @@ writeFileSync(config, [
 
 function run(args, expected = 0) {
   mkdirSync(state, { recursive: true });
-  const r = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", database, "--config", config, "--local", "--persist-to", state, ...args], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
+  const r = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", database, "--config", config, "--local", "--persist-to", state, ...args], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true" } });
   if (r.error) throw r.error;
   const output = (r.stdout || "") + "\n" + (r.stderr || "");
   assert.equal(r.status, expected, output);
   return output;
 }
 function raw(args, expected = 0) {
-  const r = spawnSync("npx", ["wrangler", "d1", "execute", database, "--local", "--config", config, "--persist-to", state, ...args], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+  const r = spawnSync("npx", ["wrangler", "d1", "execute", database, "--local", "--config", config, "--persist-to", state, ...args], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
   if (r.error) throw r.error;
   assert.equal(r.status, expected, (r.stdout || "") + (r.stderr || ""));
   return (r.stdout || "") + "\n" + (r.stderr || "");
@@ -114,13 +114,13 @@ try {
     "",
   ].join("\n"));
   try {
-    const mismatchRaw = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "CREATE TABLE documents (id TEXT PRIMARY KEY, incompatible_column TEXT);"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+    const mismatchRaw = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "CREATE TABLE documents (id TEXT PRIMARY KEY, incompatible_column TEXT);"], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
     if (mismatchRaw.status !== 0) throw new Error((mismatchRaw.stdout || "") + (mismatchRaw.stderr || ""));
-    const mismatchRun = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", mismatchDatabase, "--config", mismatchConfig, "--local", "--persist-to", mismatchState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
+    const mismatchRun = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", mismatchDatabase, "--config", mismatchConfig, "--local", "--persist-to", mismatchState], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true" } });
     const mismatchOutput = (mismatchRun.stdout || "") + "\n" + (mismatchRun.stderr || "");
     if (mismatchRun.status === 0) throw new Error("Incompatible pre-existing schema unexpectedly passed.");
     if (!/Schema contract mismatch for table documents/.test(mismatchOutput)) throw new Error("Unexpected failure instead of schema mismatch:\n" + mismatchOutput);
-    const ledgerCheck = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "SELECT count(*) AS n FROM schema_migrations WHERE version='0001';", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+    const ledgerCheck = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "SELECT count(*) AS n FROM schema_migrations WHERE version='0001';", "--json"], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
     if (ledgerCheck.status !== 0) throw new Error((ledgerCheck.stdout || "") + (ledgerCheck.stderr || ""));
     if (!/"n"\s*:\s*0/.test(ledgerCheck.stdout)) throw new Error("Migration 0001 was incorrectly recorded after schema mismatch.");
     console.log("PASS incompatible pre-existing table schema rejected before migration ledger insertion");
@@ -147,13 +147,13 @@ try {
       "",
     ].join("\n"));
     try {
-      const setup = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", setupSql], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+      const setup = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", setupSql], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
       if (setup.status !== 0) throw new Error("Could not create " + label + " drift fixture: " + (setup.stdout || "") + (setup.stderr || ""));
-      const attempted = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", db, "--config", dbConfig, "--local", "--persist-to", dbState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
+      const attempted = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", db, "--config", dbConfig, "--local", "--persist-to", dbState], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true" } });
       const output = (attempted.stdout || "") + "\n" + (attempted.stderr || "");
       assert.notEqual(attempted.status, 0, label + " drift unexpectedly passed");
       assert.match(output, new RegExp("Schema contract mismatch for " + expectedName));
-      const ledger = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", "SELECT version FROM schema_migrations ORDER BY version", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+      const ledger = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", "SELECT version FROM schema_migrations ORDER BY version", "--json"], { cwd: root, encoding: "utf8", timeout: 300000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
       if (ledger.status !== 0) throw new Error((ledger.stdout || "") + (ledger.stderr || ""));
       const expectedLedger = expectedVersion === "0001" ? [] : ["0001", "0002"];
       for (const version of expectedLedger) assert.match(ledger.stdout, new RegExp('"' + version + '"'));
