@@ -34,9 +34,8 @@ queue = "aston-global-queue"
 binding = "OBSERVABILITY"
 dataset = "Engine-Analilycs"
 
-[[previews.queues.producers]]
-binding = "ETL_QUEUE"
-queue = "aston-global-queue-preview"
+# Preview queue producer intentionally removed: production must never consume Preview jobs.
+# Preview URLs are disabled until a fully isolated environment exists.
 
 # Cloudflare Workers Preview must use isolated staging data resources.
 # Keep production bindings above unchanged; Preview overrides DB and Vectorize.

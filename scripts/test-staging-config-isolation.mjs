@@ -14,6 +14,9 @@ const sharedPreviewQueue = "aston-global-queue-preview";
 assert.match(production, new RegExp(productionDbId), "Production config must retain its explicitly inventoried D1 ID.");
 assert.match(production, /name = "agente-os-15-5-hector-zapata"/, "Production Worker identity changed unexpectedly.");
 
+assert.doesNotMatch(production, /\[\[previews\.queues\.producers\]\]/, "Production Worker must not publish Preview jobs to any queue.");
+assert.doesNotMatch(production, new RegExp(sharedPreviewQueue), "Production Worker config must not reference the shared Preview queue.");
+
 assert.match(integration, /name = "aston-os-21x-audit-staging"/, "Legacy integration profile Worker identity changed; review before any deployment.");
 assert.match(integration, new RegExp(stagingDbId), "Integration profile must use the dedicated staging D1 ID.");
 assert.doesNotMatch(integration, new RegExp(productionDbId), "Integration profile must never reference production D1.");
