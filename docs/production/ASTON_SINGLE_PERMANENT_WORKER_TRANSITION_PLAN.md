@@ -207,7 +207,7 @@ El Worker residual `aston-engineering-api-staging` mantiene un binding `DB` al m
 
 ### 12.3 Preview y cola compartida
 
-- La configuración `wrangler.toml` mantiene `previews_enabled` y un producer de Preview dirigido a `aston-global-queue-preview`.
+- El perfil `[previews.*]` de `wrangler.toml` declara un producer de Preview dirigido a `aston-global-queue-preview`.
 - La lectura live de Cloudflare informa que Preview URLs del Worker productivo están habilitadas.
 - El diagrama live detecta una relación entre `aston-global-queue-preview` y el Worker productivo. La auditoría histórica ya había identificado al Worker productivo como consumidor de esa cola.
 - La lectura de bindings de la versión productiva muestra el binding normal `ETL_QUEUE` hacia `aston-global-queue`; esto no elimina el riesgo de la ruta Preview configurada por separado.
