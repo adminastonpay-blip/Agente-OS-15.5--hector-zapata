@@ -128,6 +128,48 @@ try {
     rmSync(mismatchConfig, { force: true });
     rmSync(mismatchState, { recursive: true, force: true });
   }
+
+  // Same ordered column names must not hide type/default/CHECK drift.
+  function expectContractFailure(label, setupSql, expectedName, expectedVersion = "0001") {
+    const db = "aston-d1-contract-" + label + "-" + process.pid;
+    const dbState = join(temp, label + "-state");
+    const dbConfig = join(root, ".wrangler-d1-" + label + "-" + process.pid + "-" + randomUUID() + ".toml");
+    mkdirSync(dbState, { recursive: true });
+    writeFileSync(dbConfig, [
+      'name = "' + db + '"',
+      'main = "src/index.ts"',
+      'compatibility_date = "2026-12-01"',
+      "",
+      "[[d1_databases]]",
+      'binding = "DB"',
+      'database_name = "' + db + '"',
+      'database_id = "00000000-0000-0000-0000-000000000097"',
+      "",
+    ].join("\\n"));
+    try {
+      const setup = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", setupSql], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+      if (setup.status !== 0) throw new Error("Could not create " + label + " drift fixture: " + (setup.stdout || "") + (setup.stderr || ""));
+      const attempted = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", db, "--config", dbConfig, "--local", "--persist-to", dbState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
+      const output = (attempted.stdout || "") + "\\n" + (attempted.stderr || "");
+      assert.notEqual(attempted.status, 0, label + " drift unexpectedly passed");
+      assert.match(output, new RegExp("Schema contract mismatch for " + expectedName));
+      const ledger = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", "SELECT version FROM schema_migrations ORDER BY version", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
+      if (ledger.status !== 0) throw new Error((ledger.stdout || "") + (ledger.stderr || ""));
+      const expectedLedger = expectedVersion === "0001" ? [] : ["0001", "0002"];
+      for (const version of expectedLedger) assert.match(ledger.stdout, new RegExp('"' + version + '"'));
+      assert.doesNotMatch(ledger.stdout, new RegExp('"' + (expectedVersion) + '"'), "Drifted migration was incorrectly recorded");
+      console.log("PASS " + label + " drift rejected before migration " + expectedVersion + " ledger insertion");
+    } finally {
+      rmSync(dbConfig, { force: true });
+      rmSync(dbState, { recursive: true, force: true });
+    }
+  }
+  const docsBase = "CREATE TABLE documents (id TEXT PRIMARY KEY, source TEXT, chunk TEXT, created_at INTEGER, tenant TEXT NOT NULL DEFAULT '', index_status TEXT DEFAULT 'PENDING_VECTOR')";
+  expectContractFailure("type", docsBase.replace("created_at INTEGER", "created_at TEXT"), "table documents");
+  expectContractFailure("default", docsBase.replace("DEFAULT ''", "DEFAULT 'unexpected'"), "table documents");
+  expectContractFailure("check", docsBase.replace("index_status TEXT DEFAULT 'PENDING_VECTOR'", "index_status TEXT DEFAULT 'PENDING_VECTOR' CHECK(length(id) > 0)"), "table documents");
+  const docsWithWrongIndex = docsBase + "; CREATE INDEX idx_documents_tenant_created ON documents(id)";
+  expectContractFailure("index", docsWithWrongIndex, "index idx_documents_tenant_created", "0003");
 } finally {
   rmSync(config, { force: true });
   rmSync(temp, { recursive: true, force: true });
