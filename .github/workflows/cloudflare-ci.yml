@@ -205,7 +205,15 @@ jobs:
           const health = JSON.parse(readFileSync("/tmp/aston-miniflare-health.json", "utf8"));
           assert.equal(health.ok, true, "Worker /health must return ok=true");
           assert.equal(health.service, "ASTON OS", "Unexpected Worker identity");
-          assert.equal(typeof health.version, "string", "Worker version must be present");
+          assert.equal(typeof health.ts, "number", "Worker health timestamp must be present");
+          assert.deepEqual(
+            Object.keys(health).sort(),
+            ["ok", "service", "ts"],
+            "Public /health must expose only the minimal liveness contract.",
+          );
+          for (const field of ["product", "version", "profile", "pillars", "bindings", "risk", "agents", "chat_model", "ai_bound", "skills"]) {
+            assert.equal(Object.hasOwn(health, field), false, `Public /health must not expose ${field}.`);
+          }
           console.log("PASS: local Worker booted and /health returned 200.");
           console.log("PASS: /health passed through the request guard backed by the local SAFETY Durable Object.");
           NODE
