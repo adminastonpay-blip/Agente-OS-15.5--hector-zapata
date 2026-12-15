@@ -145,12 +145,12 @@ try {
       'database_name = "' + db + '"',
       'database_id = "00000000-0000-0000-0000-000000000097"',
       "",
-    ].join("\\n"));
+    ].join("\n"));
     try {
       const setup = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", setupSql], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
       if (setup.status !== 0) throw new Error("Could not create " + label + " drift fixture: " + (setup.stdout || "") + (setup.stderr || ""));
       const attempted = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", db, "--config", dbConfig, "--local", "--persist-to", dbState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
-      const output = (attempted.stdout || "") + "\\n" + (attempted.stderr || "");
+      const output = (attempted.stdout || "") + "\n" + (attempted.stderr || "");
       assert.notEqual(attempted.status, 0, label + " drift unexpectedly passed");
       assert.match(output, new RegExp("Schema contract mismatch for " + expectedName));
       const ledger = spawnSync("npx", ["wrangler", "d1", "execute", db, "--local", "--config", dbConfig, "--persist-to", dbState, "--command", "SELECT version FROM schema_migrations ORDER BY version", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
