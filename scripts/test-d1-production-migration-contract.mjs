@@ -119,7 +119,7 @@ try {
     const mismatchRun = spawnSync("node", ["scripts/apply-d1-production-migrations.mjs", "--database", mismatchDatabase, "--config", mismatchConfig, "--local", "--persist-to", mismatchState], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true" } });
     const mismatchOutput = (mismatchRun.stdout || "") + "\n" + (mismatchRun.stderr || "");
     if (mismatchRun.status === 0) throw new Error("Incompatible pre-existing schema unexpectedly passed.");
-    if (!/Schema mismatch for documents/.test(mismatchOutput)) throw new Error("Unexpected failure instead of schema mismatch:\n" + mismatchOutput);
+    if (!/Schema contract mismatch for table documents/.test(mismatchOutput)) throw new Error("Unexpected failure instead of schema mismatch:\n" + mismatchOutput);
     const ledgerCheck = spawnSync("npx", ["wrangler", "d1", "execute", mismatchDatabase, "--local", "--config", mismatchConfig, "--persist-to", mismatchState, "--command", "SELECT count(*) AS n FROM schema_migrations WHERE version='0001';", "--json"], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
     if (ledgerCheck.status !== 0) throw new Error((ledgerCheck.stdout || "") + (ledgerCheck.stderr || ""));
     if (!/"n"\s*:\s*0/.test(ledgerCheck.stdout)) throw new Error("Migration 0001 was incorrectly recorded after schema mismatch.");
