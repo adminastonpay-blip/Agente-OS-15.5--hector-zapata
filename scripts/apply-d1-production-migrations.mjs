@@ -123,6 +123,38 @@ function verifySchemaContracts(file) {
   }
 }
 
+
+function verifyPreservedEngineeringContracts() {
+  const contracts = [
+    {
+      type: "table",
+      name: "aston_engineering_audit",
+      sql: \`CREATE TABLE aston_engineering_audit (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, task_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)\`,
+    },
+    {
+      type: "table",
+      name: "aston_engineering_tasks",
+      sql: \`CREATE TABLE aston_engineering_tasks (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','progress','done')), priority TEXT NOT NULL DEFAULT 'P2' CHECK(priority IN ('P1','P2','P3')), created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1)\`,
+    },
+    {
+      type: "index",
+      name: "idx_aston_eng_audit_tenant_created",
+      sql: "CREATE INDEX idx_aston_eng_audit_tenant_created ON aston_engineering_audit(tenant,created_at DESC)",
+    },
+    {
+      type: "index",
+      name: "idx_aston_eng_tasks_tenant_status_updated",
+      sql: "CREATE INDEX idx_aston_eng_tasks_tenant_status_updated ON aston_engineering_tasks(tenant,status,updated_at DESC)",
+    },
+  ];
+  for (const contract of contracts) {
+    const actual = query("SELECT sql FROM sqlite_master WHERE type = '" + contract.type + "' AND name = '" + contract.name + "'")[0]?.sql;
+    if (!actual || normalizeSchemaSql(actual) !== normalizeSchemaSql(contract.sql)) {
+      throw new Error("Preserved Engineering schema contract mismatch for " + contract.type + " " + contract.name);
+    }
+  }
+}
+
 const ledgerExists = () => query("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").length > 0;
 for (const file of files) {
   const version = file.split("/").at(-1).slice(0, 4);
@@ -151,4 +183,5 @@ for (const file of files) {
 }
 const ledger = query("SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version");
 assert.deepEqual(ledger.map(x => x.version), ["0001", "0002", "0003"], "Migration ledger must contain exactly the ordered migration versions.");
-console.log("PASS D1 production migration ledger verified (3/3).");
+verifyPreservedEngineeringContracts();
+console.log("PASS D1 production migration ledger and preserved Engineering schema contracts verified (3/3).");
