@@ -25,6 +25,7 @@
     "test:observability": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/operation-span.test.mts tests/observability-request-span.test.mts tests/observability-health-evaluator.test.mts tests/engineering-health.test.mts tests/engineering-audit.test.mts tests/engineering-audit-anchor.test.mts tests/observability-anomaly-detector.test.mts",
     "test:scheduled-event": "node --experimental-strip-types --test tests/scheduled-event.test.mts",
     "test:credential-metadata-audit": "node --test tests/audit-worker-credential-metadata.test.mjs",
+    "audit:worker-credential-metadata": "node scripts/audit-worker-credential-metadata.mjs",
     "test:d1-schema-reconciliation": "node scripts/test-d1-schema-reconciliation.mjs",
     "test:d1-production-migration-contract": "node scripts/test-d1-production-migration-contract.mjs",
     "test:d1-migration-runner-rollback": "node scripts/test-d1-migration-runner-rollback.mjs",
