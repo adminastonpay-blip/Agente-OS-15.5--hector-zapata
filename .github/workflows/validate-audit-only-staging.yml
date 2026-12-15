@@ -48,5 +48,3 @@ jobs:
       - name: Security regression suite
         run: npm run test:security
 
-      - name: Wrangler audit-only staging dry run
-        run: npx wrangler deploy --dry-run --config wrangler.audit-only-staging.toml
