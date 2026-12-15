@@ -92,3 +92,37 @@ This target is not current production state. The runtime-consumer table contract
 4. Keep production/staging writes prohibited until the exact production UUID, migration versions, execution window, and recovery plan receive explicit approval.
 
 **Disposition:** read-only inventory captured; no production or staging mutation occurred. Production migration remains NOT RUN.
+
+
+## 6. Repository-side contract review — 2026-12-15
+
+Reviewed on the repository source snapshot at commit `89e994237ba7839e0edd69914197336246072ec7`:
+
+- `0001_canonical_governance_schema.sql` declares the 21 canonical tables plus `schema_migrations`.
+- `0002_runtime_consumer_tables.sql` declares the 18 runtime tables.
+- `0003_indexes_and_constraints.sql` declares 39 explicit indexes.
+- Source DDL for the sampled runtime consumers matches the corresponding migration columns for `risk_envelopes_v2` (`src/risk/envelope.ts`), `agent_passports` (`src/economy/reputation.ts`), and the five durable certificate workflow tables (`src/provenance/durable-decision-certificate.ts`).
+
+### Contract-verification gap found
+
+The current `scripts/apply-d1-production-migrations.mjs` extracts table names and column names from CREATE TABLE statements and compares ordered column-name arrays. It does **not** compare declared types, NOT NULL, defaults, primary-key shape, UNIQUE/CHECK/FK constraints, or index definitions.
+
+For migration 0003, `verifyTableContracts()` sees no CREATE TABLE statements, so it verifies no index contract at all. The companion `scripts/test-d1-production-migration-contract.mjs` checks that 39 indexes exist by count and checks one exact runtime column list (`agent_passports`); it does not compare all 39 index names/column order/direction or all 42 table definitions. Its success messages therefore must not be interpreted as proof of exact full schema equality.
+
+This is a **runner and test coverage gap**, not evidence that the migration SQL is malformed. The current runner remains safely restricted to `aston-d1-rehearsal`; do not weaken its target guard.
+
+### Current read-only API attempt
+
+A new read-only catalog query against the known production D1 UUID returned Cloudflare `SQLITE_AUTH` (HTTP 400) in this session. No query result was obtained and no write was performed. The previously captured production/staging inventory remains historical evidence; the fresh live 40-table comparison is **BLOCKED**, not PASS.
+
+### Disposition and required next action
+
+- SQL table inventory: source declares 21 canonical + 18 runtime + 1 ledger.
+- Sampled runtime source DDL: matches migration column shapes for the three source areas listed above; this is not a complete 18/18 source audit.
+- Exact 42-table schema comparison: **OPEN**.
+- Exact 39-index comparison: **OPEN**.
+- Constraint/default/type/PK comparison: **OPEN**.
+- Fresh production/staging catalog comparison: **BLOCKED** by `SQLITE_AUTH`.
+- Production/staging writes, migration execution, Worker binding changes, and deployment: **NOT PERFORMED**.
+
+The next code task is a separately reviewed, rehearsal-only contract-verifier hardening change: compare full SQLite table metadata and constraints, compare every explicit index by name and ordered key columns/direction, and add negative tests for type/default/constraint/index drift. Preserve the current rehearsal-only target allowlist. Only after those tests pass should the exact live read-only inventory be retried when the required read permission is available.
