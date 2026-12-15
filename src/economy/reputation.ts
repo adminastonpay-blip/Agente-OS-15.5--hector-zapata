@@ -92,11 +92,12 @@ async function savePassport(env: Env, p: AgentPassport) {
   try {
     await env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS agent_passports (
-        agent_id TEXT PRIMARY KEY,
-        tenant TEXT,
-        payload TEXT,
+        agent_id TEXT NOT NULL,
+        tenant TEXT NOT NULL,
+        payload TEXT NOT NULL,
         trust_score INTEGER,
-        updated_at INTEGER
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (tenant, agent_id)
       )`
     ).run();
     await env.DB.prepare(
@@ -119,11 +120,12 @@ export async function getPassport(
   try {
     await env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS agent_passports (
-        agent_id TEXT PRIMARY KEY,
-        tenant TEXT,
-        payload TEXT,
+        agent_id TEXT NOT NULL,
+        tenant TEXT NOT NULL,
+        payload TEXT NOT NULL,
         trust_score INTEGER,
-        updated_at INTEGER
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (tenant, agent_id)
       )`
     ).run();
     const row = await env.DB.prepare(
