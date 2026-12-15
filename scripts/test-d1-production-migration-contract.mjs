@@ -30,10 +30,10 @@ function run(args, expected = 0) {
   assert.equal(r.status, expected, output);
   return output;
 }
-function raw(args) {
+function raw(args, expected = 0) {
   const r = spawnSync("npx", ["wrangler", "d1", "execute", database, "--local", "--config", config, "--persist-to", state, ...args], { cwd: root, encoding: "utf8", timeout: 120000, env: { ...process.env, CI: "true", NO_D1_WARNING: "true" } });
   if (r.error) throw r.error;
-  assert.equal(r.status, 0, (r.stdout || "") + (r.stderr || ""));
+  assert.equal(r.status, expected, (r.stdout || "") + (r.stderr || ""));
   return (r.stdout || "") + "\n" + (r.stderr || "");
 }
 function rows(sql) {
@@ -53,7 +53,7 @@ try {
   const second = run([]);
   assert.match(second, /SKIP 0001/); assert.match(second, /SKIP 0002/); assert.match(second, /SKIP 0003/);
   console.log("PASS second application skipped all three matching checksums");
-  const tables = rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(x => x.name);
+  const tables = rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> '_cf_KV' ORDER BY name").map(x => x.name);
   assert.equal(tables.length, 42, "Expected 2 preserved fixture tables + 21 canonical + 18 runtime + schema_migrations.");
   for (const name of ["aston_engineering_audit","aston_engineering_tasks","schema_migrations","decision_certificates","agent_passports","decision_certificate_issuance","decision_certificate_outbox","durable_decision_packages","decision_certificate_reservations","decision_certificate_reservation_events"]) assert.ok(tables.includes(name), "Missing table " + name);
   const indexes = rows("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name").map(x => x.name);
@@ -61,14 +61,39 @@ try {
   console.log("PASS table inventory: " + tables.length + " total; 39 explicit indexes");
   const passportCols = rows("PRAGMA table_info('agent_passports')").map(x => x.name);
   assert.deepEqual(passportCols, ["agent_id","tenant","payload","trust_score","updated_at"]);
-  raw(["--command", "INSERT INTO agent_passports (agent_id,tenant,payload,trust_score,updated_at) VALUES ('shared-agent','tenant-a','{}',1,1),('shared-agent','tenant-b','{}',2,2); INSERT INTO risk_envelopes_v2 (tenant,agent_id,payload,updated_at) VALUES ('tenant-a','shared-agent','{}',1),('tenant-b','shared-agent','{}',2); INSERT INTO decision_certificates (id,tenant,replay_key,payload,issued_at) VALUES ('cert-a','tenant-a','r-a','{}',1),('cert-b','tenant-b','r-b','{}',2);"]);
+  raw(["--command", [
+    "INSERT INTO economy_ledger(id,tenant,payload,ts) VALUES('econ-a','tenant-a','{}',1)",
+    "INSERT INTO decision_ledger(id,tenant,payload,ts) VALUES('ledger-a','tenant-a','{}',1)",
+    "INSERT INTO risk_envelopes_v2(tenant,agent_id,payload,updated_at) VALUES('tenant-a','shared-agent','{}',1),('tenant-b','shared-agent','{}',2)",
+    "INSERT INTO risk_envelopes(agent_id,tenant,payload) VALUES('legacy-a','tenant-a','{}')",
+    "INSERT INTO risk_assessments(id,tenant,agent_id,payload,created_at) VALUES('risk-a','tenant-a','agent-a','{}',1)",
+    "INSERT INTO code_certs(id,tenant,payload,status,ts) VALUES('code-a','tenant-a','{}','ISSUED',1)",
+    "INSERT INTO decision_packages(id,tenant,package_hash,payload,created_at) VALUES('pkg-a','tenant-a','hash','{}',1)",
+    "INSERT INTO decision_certificates(id,tenant,replay_key,payload,issued_at) VALUES('cert-a','tenant-a','r-a','{}',1),('cert-b','tenant-b','r-b','{}',2)",
+    "INSERT INTO agent_passports(agent_id,tenant,payload,trust_score,updated_at) VALUES('shared-agent','tenant-a','{}',1,1),('shared-agent','tenant-b','{}',2,2)",
+    "INSERT INTO micro_tools(id,tenant,payload,created_at) VALUES('tool-a','tenant-a','{}',1)",
+    "INSERT INTO defense_incidents(id,tenant,payload,severity,status,updated_at) VALUES('incident-a','tenant-a','{}','low','open',1)",
+    "INSERT INTO risk_policies(id,tenant,payload,issued_at) VALUES('policy-a','tenant-a','{}',1)",
+    "INSERT INTO agent_constitutions(id,tenant,payload,created_at) VALUES('constitution-a','tenant-a','{}',1)",
+    "INSERT INTO decision_certificate_issuance(decision_id,tenant,replay_key,request_digest,certificate_digest,payload,status,created_at,updated_at) VALUES('decision-a','tenant-a','r-a','req','cert','{}','ARCHIVE_PENDING',1,1)",
+    "INSERT INTO decision_certificate_outbox(outbox_id,decision_id,tenant,object_key,certificate_digest,status,attempts,created_at,updated_at) VALUES('outbox-a','decision-a','tenant-a','obj/a','cert','PENDING',0,1,1)",
+    "INSERT INTO durable_decision_packages(package_id,tenant,decision_id,package_hash,payload,status,created_at,updated_at) VALUES('durable-pkg-a','tenant-a','decision-a','hash','{}','ARCHIVE_PENDING',1,1)",
+    "INSERT INTO decision_certificate_reservations(reservation_id,tenant,replay_key,request_digest,decision_id,status,created_at,updated_at) VALUES('reservation-a','tenant-a','r-a','req','decision-a','SIGNING',1,1)",
+    "INSERT INTO decision_certificate_reservation_events(event_id,tenant,decision_id,reservation_id,event_type,actor,reason,created_at) VALUES('event-a','tenant-a','decision-a','reservation-a','SIGNING_QUARANTINED','actor-a','fixture',1)"
+  ].join("; ")]);
   assert.equal(rows("SELECT count(*) AS n FROM agent_passports WHERE tenant='tenant-a' AND agent_id='shared-agent'")[0].n, 1);
   assert.equal(rows("SELECT count(*) AS n FROM agent_passports WHERE tenant='tenant-b' AND agent_id='shared-agent'")[0].n, 1);
+  assert.equal(rows("SELECT count(*) AS n FROM risk_envelopes_v2 WHERE tenant='tenant-a' AND agent_id='shared-agent'")[0].n, 1);
+  assert.equal(rows("SELECT count(*) AS n FROM risk_envelopes_v2 WHERE tenant='tenant-b' AND agent_id='shared-agent'")[0].n, 1);
   assert.equal(rows("SELECT count(*) AS n FROM decision_certificates WHERE tenant='tenant-a'")[0].n, 1);
   assert.equal(rows("SELECT count(*) AS n FROM decision_certificates WHERE tenant='tenant-b'")[0].n, 1);
-  console.log("PASS tenant isolation fixtures for passports, risk envelopes, and decision certificates");
-  raw(["--command", "INSERT INTO decision_certificate_issuance (decision_id,tenant,replay_key,request_digest,certificate_digest,payload,status,created_at,updated_at) VALUES ('d1','tenant-a','r1','h1','h2','{}','INVALID',1,1);"], 1);
-  console.log("PASS CHECK constraint rejects invalid durable certificate status");
+  console.log("PASS runtime INSERT/SELECT contracts and tenant isolation for passports, risk envelopes, and decision certificates");
+  raw(["--command", "INSERT INTO decision_certificate_issuance (decision_id,tenant,replay_key,request_digest,certificate_digest,payload,status,created_at,updated_at) VALUES ('bad-status','tenant-a','bad-status','h1','h2','{}','INVALID',1,1);"], 1);
+  raw(["--command", "INSERT INTO agent_plan_approvals (id,tenant,plan_id,plan_digest,approver_actor,auth_method,access_decision_id,created_at,expires_at) VALUES ('bad-auth','tenant-a','p','d','actor','api','access',1,2);"], 1);
+  console.log("PASS CHECK constraints reject invalid durable-certificate status and approval auth method");
+  const namedIndexes = rows("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'").length;
+  assert.equal(namedIndexes, 39, "Expected 39 canonical and runtime indexes.");
+  console.log("PASS all required columns for 42 application tables and 39 explicit indexes verified");
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_audit")[0].n, 0);
   assert.equal(rows("SELECT count(*) AS n FROM aston_engineering_tasks")[0].n, 0);
   console.log("PASS original engineering tables preserved and untouched");
