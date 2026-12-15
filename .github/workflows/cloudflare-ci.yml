@@ -128,6 +128,9 @@ jobs:
       - name: Offline OpenTimestamps and Bitcoin anchor adversarial tests
         run: npm run test:ots
 
+      - name: Staging configuration isolation guard
+        run: npm run test:staging-config-isolation
+
       - name: Validate production configuration bundle (dry run only)
         run: npx wrangler deploy --dry-run
 
