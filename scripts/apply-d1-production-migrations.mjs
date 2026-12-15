@@ -52,7 +52,7 @@ function tableContracts(sql) {
     for (; close < sql.length && depth > 0; close++) {
       const ch = sql[close];
       if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
-      else if (ch === "'" || ch === '"' || ch === "\`") quote = ch;
+      else if (ch === "'" || ch === '"' || ch === """) quote = ch;
       else if (ch === "(") depth++;
       else if (ch === ")") depth--;
     }
@@ -63,7 +63,7 @@ function tableContracts(sql) {
     for (let i = 0; i <= body.length; i++) {
       const ch = body[i];
       if (q) { if (ch === q && body[i - 1] !== "\\") q = null; }
-      else if (ch === "'" || ch === '"' || ch === "\`") q = ch;
+      else if (ch === "'" || ch === '"' || ch === """) q = ch;
       else if (ch === "(") nested++;
       else if (ch === ")") nested--;
       else if ((ch === "," && nested === 0) || i === body.length) {
@@ -85,8 +85,8 @@ function normalizeSchemaSql(sql) {
     .replace(/\s*([(),])\s*/g, "$1")
     .replace(/\s*;\s*$/, "")
     .trim()
-    .replace(/'([^']|'')*'|"([^"]|"")*"|\`[^\`]*\`|[^'" \`]+| /g, (part) =>
-      part.startsWith("'") || part.startsWith('"') || part.startsWith("\`") ? part : part.toLowerCase());
+    .replace(/'([^']|'')*'|"([^"]|"")*"|"[^"]*"|[^'" "]+| /g, (part) =>
+      part.startsWith("'") || part.startsWith('"') || part.startsWith(""") ? part : part.toLowerCase());
 }
 function schemaContracts(sql) {
   const contracts = [];
@@ -98,7 +98,7 @@ function schemaContracts(sql) {
     for (; close < sql.length && depth > 0; close++) {
       const ch = sql[close];
       if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
-      else if (ch === "'" || ch === '"' || ch === "\`") quote = ch;
+      else if (ch === "'" || ch === '"' || ch === """) quote = ch;
       else if (ch === "(") depth++;
       else if (ch === ")") depth--;
     }
@@ -129,12 +129,12 @@ function verifyPreservedEngineeringContracts() {
     {
       type: "table",
       name: "aston_engineering_audit",
-      sql: \`CREATE TABLE aston_engineering_audit (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, task_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)\`,
+      sql: "CREATE TABLE aston_engineering_audit (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, task_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)",
     },
     {
       type: "table",
       name: "aston_engineering_tasks",
-      sql: \`CREATE TABLE aston_engineering_tasks (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','progress','done')), priority TEXT NOT NULL DEFAULT 'P2' CHECK(priority IN ('P1','P2','P3')), created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1)\`,
+      sql: "CREATE TABLE aston_engineering_tasks (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','progress','done')), priority TEXT NOT NULL DEFAULT 'P2' CHECK(priority IN ('P1','P2','P3')), created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1)",
     },
     {
       type: "index",
