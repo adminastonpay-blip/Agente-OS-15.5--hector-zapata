@@ -239,3 +239,34 @@ The D1 account-list metadata reported deprecated `num_tables: 0` for these resou
 - The audit-only profile is a separate configuration and is not evidence of a deployed Worker.
 
 **Disposition:** PROD-002 and PROD-012 remain OPEN. No configuration or remote resource was changed in this verification.
+
+
+## 12. Live Cloudflare evidence addendum — PROD-002 isolation recheck (2026-12-15)
+
+**Verification window:** 2026-12-15 03:32 UTC. **Method:** read-only Cloudflare Worker architecture diagrams, Worker script settings, D1 inventory, Queue inventory, Durable Object namespace inventory, and repository configuration comparison. **Changes:** none. No deployments, binding edits, migrations, queue messages, secret values, or production data access were performed.
+
+### Live Worker and D1 binding result
+
+- Production Worker `agente-os-15-5-hector-zapata` is deployed (deployment `9b1e3003-245a-4e0b-8ad7-b0c70638a4df`) and its live `DB` binding points to `db1` (`04ef0fcc-cf13-494c-8752-a300d6e6fe90`). This binding was not modified.
+- Deployed candidate `aston-engineering-api-staging` (deployment `fa78eabb-2ad0-40e8-803a-fc3f6381e144`) also has live `DB → db1` with the exact same database UUID. Its architecture scan showed no Queue or Durable Object resource bindings. Its workers.dev endpoint is disabled.
+- Therefore the currently deployed staging candidate is **not isolated** and remains a confirmed **P0 blocker**. Do not use it for staging tests or deploy additional functionality to it.
+- D1 inventory confirms a separate database `aston-rag-staging-db` (`457d72d6-388b-4dad-bdd0-b32d3e905e00`) exists. The intended staging config references this ID, but its existence does not change the live binding of the already deployed candidate.
+
+### Queue isolation
+
+- Dedicated queue `aston-os-15-5-integration-staging` exists (ID `a6985d0c24404786a23bdb2b20337e0f`) and currently has zero producers and zero consumers.
+- The production Worker remains connected to `aston-global-queue` as producer and consumer, and is the configured consumer of `aston-global-queue-preview` plus other production queues. Do not attach staging to any of those queues.
+- The dedicated queue is an available isolated resource, but no staging Worker is connected to it. Queue isolation is therefore provisioned at resource level, not yet proven end-to-end.
+
+### Durable Objects and candidate configurations
+
+- Live Durable Object namespace inventory lists eight namespaces, all owned by the production Worker. No separate staging namespaces were returned.
+- `wrangler.staging.toml` defines the intended Worker `aston-os-21x-audit-staging`, dedicated D1 `aston-rag-staging-db`, dedicated Vectorize `aston-rag-staging-index`, dedicated integration queue, and three Worker-scoped Durable Object classes. This is source intent only; no live deployment or namespaces were verified for this Worker.
+- `wrangler.audit-only-staging.toml` defines `aston-os-21x-audit-only-staging` with no D1, Queue, R2, Vectorize, or session bindings. This is also source intent only; no live deployment was established in this audit.
+- The production Worker script settings report traces disabled; the existing staging candidate has observability settings unset. These settings do not change the isolation decision.
+
+### PROD-002 disposition
+
+**Status: OPEN — confirmed P0 blocker.** The existing deployed staging candidate shares production D1. The separate staging D1 and integration queue exist, but the intended staging Worker and its isolated Durable Object namespaces are not deployed/verified. The audit-only profile is not deployed/verified. No safe end-to-end staging environment currently exists.
+
+**Required next acceptance evidence:** (1) reconcile or retire the shared-DB staging candidate only under a separately approved change plan; (2) verify intended staging Worker name and all live binding IDs against dedicated D1, queue, Vectorize and staging-only DO namespaces; (3) prove no production D1/queue/DO bindings or routes are reachable from staging; (4) run isolated integration tests and retain deployment/version evidence; (5) document rollback. No deployment or remote mutation is authorized by this audit.
