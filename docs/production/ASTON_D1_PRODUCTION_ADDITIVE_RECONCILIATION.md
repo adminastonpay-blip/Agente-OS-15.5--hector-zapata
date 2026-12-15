@@ -14,7 +14,7 @@ The canonical `schema.sql` contains 21 application tables and 21 explicit indexe
 - `decision_packages`, `decision_certificates`
 - `decision_certificate_issuance`, `decision_certificate_outbox`, `durable_decision_packages`, `decision_certificate_reservations`, `decision_certificate_reservation_events`
 
-The inventory covers all 22 source modules found by repository search for `DB.prepare`, plus `src/etl.ts`; D1 access in `src/do/supervisor.ts` and `src/do/simulation.ts` is included. SQLite tables owned by Durable Objects (`snap`, `deltas`, `history`, `journal`, `hypothesis`, `pending_approvals`, `execution_log`, `audit_events`, `audit_anchor_state`, `audit_claims`, `request_rate_windows`, `audit_rate_windows`, `aupc_registry_events`, `aupc_receipts`, and `consumed_mission_jti`) are explicitly excluded from D1 migrations.
+The inventory covers the 23 application source modules found by repository search for `DB.prepare`, including `src/etl.ts`; D1 access in `src/do/supervisor.ts` and `src/do/simulation.ts` is included. SQLite tables owned by Durable Objects (`snap`, `deltas`, `history`, `journal`, `hypothesis`, `pending_approvals`, `execution_log`, `audit_events`, `audit_anchor_state`, `audit_claims`, `request_rate_windows`, `audit_rate_windows`, `aupc_registry_events`, `aupc_receipts`, and `consumed_mission_jti`) are explicitly excluded from D1 migrations.
 
 The migration target therefore contains 21 canonical + 18 runtime tables + `schema_migrations`. On the known production-like catalog, the two pre-existing Engineering tables remain untouched: expected total **42 application tables** after migration (2 preserved + 21 canonical + 18 runtime + 1 ledger), excluding Cloudflare internal tables. The earlier 23-table figure was the minimum before the dynamic consumer inventory was closed; it is superseded by this complete inventory.
 
@@ -37,8 +37,44 @@ Use `scripts/apply-d1-production-migrations.mjs` in order:
 - If execution stops after DDL but before ledger insertion, re-running is safe because all DDL is idempotent; the runner completes the ledger record.
 - The remote runner is hard-restricted to database name `aston-d1-rehearsal` and rejects configs containing the production or staging IDs/names. It cannot apply to production or staging.
 
-## Rehearsal checks
+## Remote disposable D1 rehearsal — executed 2026-12-15
 
-`scripts/test-d1-production-migration-contract.mjs` performs a local isolated D1 rehearsal: production-like two-table fixture, three migrations twice, ledger checksum skip checks, complete table/index counts, column inventory, tenant-isolation fixtures for passports/risk/certificates, CHECK-constraint rejection, and preservation of both Engineering tables.
+**Database:** `aston-d1-rehearsal`  
+**D1 ID:** `b1f3aa36-4360-4b37-b2f7-9034beff2812`  
+**Created:** `2026-12-15T10:01:15.065Z`  
+**Region:** ENAM  
+**Replication:** disabled
 
-Remote disposable rehearsal evidence is appended after the dedicated Cloudflare D1 `aston-d1-rehearsal` is created, verified by ID, migrated, queried after both passes, and deleted. No production or staging binding/configuration is referenced by the rehearsal config.
+The database was confirmed by exact name and UUID before use. Its ID is distinct from production `sos-db` / `db1` (`04ef0fcc-cf13-494c-8752-a300d6e6fe90`) and staging `aston-rag-staging-db` (`457d72d6-388b-4dad-bdd0-b32d3e905e00`). No query was sent to either protected database.
+
+A production-like fixture created only the two known Engineering tables, empty and with their inspected columns. Then each migration file was applied in order through the Cloudflare D1 SQL API. All three files were applied again; every DDL statement completed successfully on the second pass.
+
+| Version | SHA-256 checksum | Recorded applied_at (UTC) |
+|---|---|---|
+| 0001 | `50b2c0d33b4b9daeea137224352e02b4c94bd1f88b790b0404d4f01bb069dcb7` | 2026-12-15 10:02:46.704 |
+| 0002 | `a0734d9e863879ca76ed21d95d2172b10d7d723701f480c17a7fa050ab34e2e6` | 2026-12-15 10:02:47.479 |
+| 0003 | `58b885ef59d9f77f7775be4df0f32da78653da63c11f82fb9c07bdb4d04c41c3` | 2026-12-15 10:02:48.217 |
+
+### Results
+
+- Catalog: **43 tables total**, consisting of 42 application tables plus Cloudflare internal `_cf_KV`.
+- Application table composition: 2 preserved Engineering fixture tables + 21 canonical + 18 runtime + 1 `schema_migrations`.
+- Explicit indexes: **39** (21 canonical + 18 runtime); no duplicate indexes appeared after the second DDL application.
+- Column contract: `PRAGMA table_info` checked all 42 application tables; **zero column mismatches**.
+- Canonical consumer contracts: **21/21** representative INSERTs passed.
+- Runtime consumer contracts: all **18/18** runtime tables accepted representative INSERTs; SELECT paths were exercised for the critical certificate, passport and risk-envelope stores.
+- Tenant isolation: same `agent_id` stored for two tenants in `agent_passports` and `risk_envelopes_v2`; tenant-scoped reads returned only the matching row. `decision_certificates` returned the correct tenant-scoped records.
+- Constraints: invalid durable certificate status, invalid approval auth method, invalid outbox status, and invalid reservation event type were all rejected by SQLite CHECK constraints.
+- Existing Engineering tables remained present with the expected columns and zero fixture rows; no existing table was dropped or rewritten.
+- Reapplying all three DDL files succeeded. Catalog stayed at 43 total tables / 39 explicit indexes. `schema_migrations` remained exactly three rows with the final file checksums above.
+- Migration SQL files contain no references to production or staging database names or IDs.
+
+**Execution note:** the remote rehearsal applied SQL and recorded checksums through the Cloudflare D1 API. The repository runner's checksum/skip logic is included and covered by the local test script; the remote DDL second-pass and final ledger were independently verified. The remote runner itself was not invoked through Wrangler in this session.
+
+### CI status
+
+At PR head `d46faf699d3e5b5281e62b1997cbd546b896b26d`, GitHub reported the Snyk status as success, but the triggered GitHub Actions workflows completed with failures (Cloudflare CI, Supply Chain Assurance, Secret Leak Scan, Dependency Vulnerability Audit, RAG isolation, Observability and related validation workflows). The GitHub connector returned no job-step/log payloads for those failed runs, so their causes are **INDETERMINATE**. The base commit had earlier successful runs for Cloudflare CI and several assurance workflows. The PR remains draft and must not be merged until CI failures are explained and required checks pass.
+
+### Cleanup
+
+The rehearsal D1 is still present at the exact ID above while this evidence is committed and checked into PR #322. The authorized next cleanup action is to delete **only** `b1f3aa36-4360-4b37-b2f7-9034beff2812`, then confirm it no longer appears in the account D1 list. No other D1 may be deleted.
