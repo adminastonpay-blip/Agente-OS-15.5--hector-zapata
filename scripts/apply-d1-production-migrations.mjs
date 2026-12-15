@@ -41,6 +41,53 @@ function rows(output) {
   visit(parsed); return result;
 }
 function query(sql) { return rows(run(["--command", sql, "--json"])); }
+function tableContracts(sql) {
+  const contracts = [];
+  const pattern = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/gi;
+  let match;
+  while ((match = pattern.exec(sql))) {
+    const table = match[1];
+    const open = pattern.lastIndex - 1;
+    let depth = 1, quote = null, close = open + 1;
+    for (; close < sql.length && depth > 0; close++) {
+      const ch = sql[close];
+      if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
+      else if (ch === "'" || ch === '"' || ch === "\`") quote = ch;
+      else if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+    }
+    if (depth !== 0) throw new Error("Unclosed CREATE TABLE definition for " + table);
+    const body = sql.slice(open + 1, close - 1);
+    const columns = [];
+    let start = 0, nested = 0, q = null;
+    for (let i = 0; i <= body.length; i++) {
+      const ch = body[i];
+      if (q) { if (ch === q && body[i - 1] !== "\\") q = null; }
+      else if (ch === "'" || ch === '"' || ch === "\`") q = ch;
+      else if (ch === "(") nested++;
+      else if (ch === ")") nested--;
+      else if ((ch === "," && nested === 0) || i === body.length) {
+        const item = body.slice(start, i).trim();
+        const first = item.match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+        if (first && !/^(PRIMARY|UNIQUE|CHECK|FOREIGN|CONSTRAINT)$/i.test(first[1])) columns.push(first[1]);
+        start = i + 1;
+      }
+    }
+    contracts.push({ table, columns });
+    pattern.lastIndex = close;
+  }
+  return contracts;
+}
+function verifyTableContracts(file) {
+  const sql = readFileSync(resolve(root, file), "utf8");
+  for (const contract of tableContracts(sql)) {
+    const actual = query("PRAGMA table_info('" + contract.table + "')").map(row => row.name);
+    if (JSON.stringify(actual) !== JSON.stringify(contract.columns)) {
+      throw new Error("Schema mismatch for " + contract.table + "; refusing to record migration. Expected columns: " +
+        contract.columns.join(", ") + "; actual: " + actual.join(", "));
+    }
+  }
+}
 const ledgerExists = () => query("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").length > 0;
 for (const file of files) {
   const version = file.split("/").at(-1).slice(0, 4);
@@ -49,13 +96,17 @@ for (const file of files) {
     const existing = query("SELECT version, checksum FROM schema_migrations WHERE version = '" + version + "'")[0];
     if (existing) {
       assert.equal(existing.checksum, checksum, "Checksum mismatch for already-applied migration " + version + "; refusing to mutate history.");
-      console.log("SKIP " + version + " checksum matches recorded migration");
+      verifyTableContracts(file);
+      console.log("SKIP " + version + " checksum matches and table schema matches");
       continue;
     }
   } else {
     assert.equal(version, "0001", "schema_migrations must be bootstrapped by migration 0001.");
   }
   run(["--file", resolve(root, file)]);
+  // CREATE TABLE IF NOT EXISTS does not repair a pre-existing incompatible table.
+  // Verify exact ordered columns before recording the migration as applied.
+  verifyTableContracts(file);
   const appliedAt = Date.now();
   run(["--command", "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES ('" + version + "', '" + checksum + "', " + appliedAt + ")"]);
   const recorded = query("SELECT version, checksum, applied_at FROM schema_migrations WHERE version = '" + version + "'");
