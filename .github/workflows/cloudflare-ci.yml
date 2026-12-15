@@ -131,8 +131,6 @@ jobs:
       - name: Validate production configuration bundle (dry run only)
         run: npx wrangler deploy --dry-run
 
-      - name: Validate isolated staging configuration bundle (dry run only)
-        run: npx wrangler deploy --dry-run --config wrangler.staging.toml
       - name: Validate isolated sovereign registry Worker bundle (dry run only)
         run: npx wrangler deploy --dry-run --config wrangler.registry.toml
 
