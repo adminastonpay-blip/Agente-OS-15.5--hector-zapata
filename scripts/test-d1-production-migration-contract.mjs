@@ -100,6 +100,7 @@ try {
   // A pre-existing table with the right name but wrong columns must stop migration 0001.
   const mismatchDatabase = "aston-d1-production-mismatch-test";
   const mismatchState = join(temp, "mismatch-state");
+  mkdirSync(mismatchState, { recursive: true });
   const mismatchConfig = join(root, ".wrangler-d1-mismatch-test-" + process.pid + "-" + randomUUID() + ".toml");
   writeFileSync(mismatchConfig, [
     'name = "aston-d1-production-mismatch-test"',
