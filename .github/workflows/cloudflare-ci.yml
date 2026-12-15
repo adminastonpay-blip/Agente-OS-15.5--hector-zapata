@@ -76,6 +76,9 @@ jobs:
       - name: Scheduled event fail-safe regression tests
         run: npm run test:scheduled-event
 
+      - name: Redacted Worker credential metadata audit tests
+        run: npm run test:credential-metadata-audit
+
       - name: Provenance certificate characterization tests
         run: npm run test:provenance-characterization
 
