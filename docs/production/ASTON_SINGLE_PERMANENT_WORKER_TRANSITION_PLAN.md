@@ -149,3 +149,31 @@ Esta propuesta no autoriza:
 ## 10. Próximo paso recomendado
 
 Revisar este plan y, una vez aprobado, realizar una auditoría de solo lectura de workflows, scripts y configuraciones para identificar qué referencias a staging son gates obligatorios y cuáles son herramientas opcionales. Después preparar un PR separado y acotado para retirar únicamente la dependencia de staging permanente, conservando todas las pruebas de seguridad y los controles de aislamiento.
+
+
+## 11. Segunda auditoría de workflows y Preview — 2026-12-15
+
+### Workflows encontrados en `main`
+
+- `.github/workflows/audit-staging-validation.yml` (`ASTON OS Audit Staging Validation`): activo. Se dispara en pull requests a `main` y ejecuta `test:safety`, `test:security`, TypeScript focalizado y `wrangler deploy --dry-run --config wrangler.staging.toml`. Aunque se retire el dry-run de `cloudflare-ci.yml`, este workflow todavía puede mantener staging como validación en todos los PR a `main`.
+- `.github/workflows/validate-audit-only-staging.yml`: activo y limitado por paths relevantes y una rama de feature. Ejecuta `npm run check`, `npm run test:staging-boundary`, `npm run test:security` y dry-run de `wrangler.audit-only-staging.toml`. Es validación de código/configuración, no requiere Worker remoto.
+- `.github/workflows/deploy-audit-only-staging.yml`: activo, solo `workflow_dispatch`; exige escribir `DEPLOY-AUDIT-STAGING`, valida secretos y ejecuta despliegue remoto más instalación de AUDIT_SECRET. No se activa automáticamente por PR.
+- `.github/workflows/deploy-isolated-staging.yml`: activo, solo `workflow_dispatch`; exige escribir `DEPLOY-STAGING`, valida límites de D1 y cola, aplica migraciones remotas y despliega Worker staging. No se activa automáticamente por PR, pero sí puede mutar recursos cuando alguien lo ejecuta.
+
+### Preview en `wrangler.toml`
+
+El perfil de producción contiene overrides `[previews.*]` con D1 staging, Vectorize staging y bindings DO Preview, pero también declara un producer de Preview para `aston-global-queue-preview`. La auditoría previa indicó que la cola compartida `aston-global-queue-preview` tiene al Worker productivo como consumidor. No se debe activar ni probar Preview hasta demostrar aislamiento de esa cola y de los demás bindings. Preview no equivale a un Worker staging permanente y esta observación no autoriza cambios de configuración.
+
+### Límite de verificación de branch protection
+
+Se intentó leer la protección de `main`, pero GitHub respondió 403 `Resource not accessible by integration`. No se pudo determinar si estos workflows están configurados como checks obligatorios. No cambiar triggers, nombres de jobs ni retirar workflows hasta revisar los required status checks desde Settings del repositorio con permisos administrativos.
+
+### Recomendación operativa
+
+1. Mantener el dry-run de producción de `wrangler.toml` como gate obligatorio.
+2. Mantener `test:staging-boundary` y `test:security` como validaciones; no retirar cobertura de rutas ni seguridad.
+3. Confirmar required status checks de `main` antes de cambiar workflows.
+4. Después, preparar un cambio acotado para sacar staging de los gates generales de PR, conservar validaciones locales y el workflow audit-only basado en paths, y mantener despliegues remotos manuales como herramientas no obligatorias.
+5. No ejecutar workflows de despliegue ni migraciones remotas. No modificar ni borrar perfiles, Preview bindings o recursos Cloudflare.
+
+**Conclusión:** la decisión de un Worker permanente está aprobada, pero el ajuste de CI queda condicionado a conocer los checks obligatorios de `main` y separar pruebas locales de despliegues remotos.
