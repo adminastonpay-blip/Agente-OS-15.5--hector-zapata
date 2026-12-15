@@ -52,6 +52,8 @@ jobs:
         run: npm run test:d1-schema-snapshot-rehearsal
       - name: D1 runtime consumer contract rehearsal (local only)
         run: npm run test:d1-runtime-consumer-contract
+      - name: D1 production migration contract rehearsal (local only)
+        run: npm run test:d1-production-migration-contract
 
       - name: TypeScript check
         run: npm run check
