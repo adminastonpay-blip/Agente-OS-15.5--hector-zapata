@@ -73,7 +73,7 @@ A production-like fixture created only the two known Engineering tables, empty a
 
 ### CI status
 
-At PR head `70069404955b792f056ac0e866011964c2ec9c01`, GitHub reported the Snyk status as success, but the triggered GitHub Actions workflows completed with failures: Cloudflare CI run `49515474561`, Supply Chain Assurance `49515475676`, Secret Leak Scan `49515474474`, Dependency Vulnerability Audit `49515474697`, RAG Tenant Isolation `49515474739`, Observability `49515474500`, Engineering API CI `49515474504`, and staging validation `49515474733`. The GitHub connector returned no job-step/log payloads for those failed runs, so their causes are **INDETERMINATE**. The base commit had earlier successful runs for Cloudflare CI and several assurance workflows. The PR remains draft and must not be merged until CI failures are explained and required checks pass.
+The latest completed Actions runs were triggered from PR head `70069404955b792f056ac0e866011964c2ec9c01` (the subsequent documentation-only commits did not change application code), GitHub reported the Snyk status as success, but the triggered GitHub Actions workflows completed with failures: Cloudflare CI run `49515474561`, Supply Chain Assurance `49515475676`, Secret Leak Scan `49515474474`, Dependency Vulnerability Audit `49515474697`, RAG Tenant Isolation `49515474739`, Observability `49515474500`, Engineering API CI `49515474504`, and staging validation `49515474733`. The GitHub connector returned no job-step/log payloads for those failed runs, so their causes are **INDETERMINATE**. The base commit had earlier successful runs for Cloudflare CI and several assurance workflows. The PR remains draft and must not be merged until CI failures are explained and required checks pass.
 
 ### Cleanup
 
