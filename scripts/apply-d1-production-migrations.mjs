@@ -85,7 +85,8 @@ function normalizeSchemaSql(sql) {
     .replace(/\s*([(),])\s*/g, "$1")
     .replace(/\s*;\s*$/, "")
     .trim()
-    .toLowerCase();
+    .replace(/'([^']|'')*'|"([^"]|"")*"|\`[^\`]*\`|[^'" \`]+| /g, (part) =>
+      part.startsWith("'") || part.startsWith('"') || part.startsWith("\`") ? part : part.toLowerCase());
 }
 function schemaContracts(sql) {
   const contracts = [];
