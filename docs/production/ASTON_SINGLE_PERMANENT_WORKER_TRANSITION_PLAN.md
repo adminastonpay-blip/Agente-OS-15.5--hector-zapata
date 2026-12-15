@@ -149,3 +149,32 @@ Esta propuesta no autoriza:
 ## 10. Próximo paso recomendado
 
 Revisar este plan y, una vez aprobado, realizar una auditoría de solo lectura de workflows, scripts y configuraciones para identificar qué referencias a staging son gates obligatorios y cuáles son herramientas opcionales. Después preparar un PR separado y acotado para retirar únicamente la dependencia de staging permanente, conservando todas las pruebas de seguridad y los controles de aislamiento.
+
+
+## 11. Auditoría estática de repositorio — 2026-12-15
+
+Alcance: lectura de `main` y de las ejecuciones asociadas al commit inicial de PR #314. No se ejecutaron comandos contra Cloudflare ni se modificaron recursos remotos.
+
+### Hallazgos confirmados
+
+1. `.github/workflows/cloudflare-ci.yml` contiene dos validaciones Wrangler dry-run en el job `validate`:
+   - `npx wrangler deploy --dry-run` para `wrangler.toml` (configuración de producción).
+   - `npx wrangler deploy --dry-run --config wrangler.staging.toml` para staging.
+   La segunda es una dependencia de CI de la configuración staging, no una prueba de un Worker staging desplegado. La validación de producción debe permanecer obligatoria.
+2. `package.json` define `test:staging-boundary`, que ejecuta `tests/staging-route-guard.audit-only.test.mts`. La suite comprueba las rutas permitidas del perfil audit-only, preserva el comportamiento de integración staging y confirma que el guard no restringe el perfil productivo. No aparece invocada en el fragmento revisado de `cloudflare-ci.yml`; se debe decidir su ubicación antes de retirar cualquier perfil.
+3. `wrangler.staging.toml` declara un perfil remoto completo con D1, Queue producer/consumer, Vectorize y tres Durable Object bindings. Su presencia en el repositorio no demuestra que el Worker correspondiente esté desplegado o aislado en Cloudflare.
+4. `wrangler.audit-only-staging.toml` declara AI y el Durable Object SAFETY, sin D1, Queue, R2 ni Vectorize. Es una configuración fuente, no evidencia de despliegue remoto.
+5. `wrangler.toml` incluye overrides de Workers Preview para D1 staging, Vectorize staging y Durable Objects, además de un producer de cola preview. Estos overrides no son un segundo Worker permanente, pero sí son referencias de configuración que deben auditarse por separado; no se deben quitar automáticamente.
+6. En la revisión directa de `main`, `package.json` no contiene el script `test:staging-config-isolation` y el archivo `scripts/test-staging-config-isolation.mjs` no pudo recuperarse (404). Por tanto, no se puede afirmar con esta lectura que la guarda estática atribuida previamente a PR #313 esté disponible en el `main` consultado. Hay que reconciliar el estado real de PR #313 antes de depender de esa guarda.
+
+### Estado de las verificaciones de PR #314
+
+Las ejecuciones asociadas al commit inicial de PR #314 se reportaron como fallidas para Cloudflare CI, ASTON OS Audit Staging Validation, ASTON Supply Chain Assurance, RAG Tenant Isolation TDD, ASTON Observability Anomaly Tests, ASTON Engineering API CI, Secret Leak Scan y Dependency Vulnerability Audit. Los endpoints de logs de los jobs consultados devolvieron `BlobNotFound`; por ello no se atribuye una causa a esos fallos ni se declara que el plan haya pasado CI. Esta auditoría documental no corrige ni reintenta esos workflows.
+
+### Consecuencia y siguiente trabajo seguro
+
+- Mantener el dry-run de producción obligatorio.
+- Proponer retirar únicamente el dry-run de `wrangler.staging.toml` como gate obligatorio, pero solo después de reemplazar su cobertura necesaria por validaciones estáticas/locales explícitas y revisar el workflow independiente `ASTON OS Audit Staging Validation`.
+- Conservar inicialmente `test:staging-boundary`; decidir si debe correr como suite de guardia en CI o quedar como prueba opcional, sin eliminar su cobertura.
+- Revisar los workflows restantes y los overrides de Preview antes de proponer cambios.
+- No borrar perfiles, scripts, workflows ni recursos Cloudflare en esta etapa.
