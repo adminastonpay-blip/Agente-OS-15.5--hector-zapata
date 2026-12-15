@@ -1,6 +1,6 @@
 # ASTON OS 15.5 — API_KEY consumer inventory
 
-**Evidence basis:** source inspection of current `main` plus a read-only metadata snapshot of the deployed primary Worker on 2026-12-08.  
+**Evidence basis:** source inspection of current `main` plus a refreshed read-only metadata snapshot of all deployed Workers on 2026-12-15. See the dated evidence addendum below.  
 **Scope:** source-code references and deployed binding names/types only. External client inventory remains incomplete.  
 **Safety:** no credential values were copied into this document; no secrets were changed, rotated, or deployed.
 
@@ -97,3 +97,23 @@ The absence of `SENSOR_API_KEY` in the binding metadata does not prove any speci
 ## Change restrictions
 
 This inventory does not authorize fallback removal, payment-flow changes, Worker deployment, or uncoordinated credential revocation. The user has approved a coordinated rotation, but execution remains gated on the external consumer inventory and client update plan. No secret values belong in chat, GitHub, logs, tickets, or reports.
+
+
+## Evidence addendum — refreshed deployed Worker inventory (2026-12-15)
+
+A read-only Cloudflare account inventory returned exactly two deployed Worker scripts:
+
+| Worker | Binding metadata | Secret-name inventory |
+|---|---|---|
+| `agente-os-15-5-hector-zapata` (primary) | `API_KEY`: `plain_text`; `AUDIT_SECRET`: `secret_text`; no `SENSOR_API_KEY` or `PAYMENT_API_KEY` | `AUDIT_SECRET` only |
+| `aston-engineering-api-staging` | `DB` only | none |
+
+Only binding names and types were retained. No secret values were requested or recorded. The staging Worker remains a separate credential inventory concern and is not evidence of a safe staging environment; its DB isolation issue is tracked separately under PROD-002.
+
+### Updated disposition
+
+- The primary Worker's privileged `API_KEY` is still a plain-text binding and must be treated as potentially exposed.
+- No dedicated sensor key is configured in the inspected primary Worker. The source-level legacy fallback remains active when that binding is absent.
+- No payment key is configured in the inspected primary Worker; payment authentication remains a distinct source-code path.
+- The account inventory shows no additional deployed Worker scripts, but does not enumerate external devices, API clients, Shopify configuration, GitHub Actions secret values, operator machines, or third-party integrations.
+- **No changes performed:** no secret generation, binding mutation, deployment, revocation, or fallback removal.
