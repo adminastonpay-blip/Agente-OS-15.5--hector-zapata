@@ -117,3 +117,28 @@ Only binding names and types were retained. No secret values were requested or r
 - No payment key is configured in the inspected primary Worker; payment authentication remains a distinct source-code path.
 - The account inventory shows no additional deployed Worker scripts, but does not enumerate external devices, API clients, Shopify configuration, GitHub Actions secret values, operator machines, or third-party integrations.
 - **No changes performed:** no secret generation, binding mutation, deployment, revocation, or fallback removal.
+
+
+## Evidence addendum — repository consumer search (2026-12-15)
+
+A repository-wide code/documentation search on the current audit branch found the following source-level references:
+
+| Location | Finding | Classification |
+|---|---|---|
+| `src/auth.ts` | Validates `Authorization: Bearer` against `env.API_KEY` and grants the configured privileged API-key identity | Direct runtime consumer |
+| `src/auth.ts` | Validates `X-Sensor-Key` against `SENSOR_API_KEY`; when absent, falls back to `API_KEY` | Direct runtime consumer / legacy compatibility |
+| `src/mcp/governance.ts` | Calls central `authenticate()` and has a minimal-profile condition based on `env.API_KEY` | Indirect runtime dependency |
+| `src/economy/x402.ts` | Uses `X-Payment-Key` with `PAYMENT_API_KEY`; explicitly does not treat privileged Bearer authentication as payment | Separate credential domain |
+| `src/types.ts` | Declares the three environment credential fields and documents the sensor fallback | Type/config contract |
+| `tests/auth-sensor-key.test.mts`, `tests/x402-payment-key.test.mts` | Contain synthetic fixture values and regression tests | Tests only; not deployed callers |
+
+The search also found generic setup documentation and rotation/security runbooks. It did **not** identify a concrete deployed external client, sensor serial/agent identity, named integration owner, or production caller configuration in the repository. This is an absence of repository evidence, **not proof that external callers do not exist**.
+
+### Current inventory conclusion
+
+- Known source-level direct consumer classes: privileged Bearer API and sensor header API.
+- Known indirect dependency: MCP governance configuration/authentication path.
+- Payment is a separate entitlement path and must remain out of this rotation.
+- External callers, sensors, gateways, CI secret consumers, Shopify app/theme settings, cron jobs, operator scripts, and third-party integrations remain unverified.
+- No key usage telemetry or per-client last-success evidence was established by this repository search.
+- **Decision:** PROD-001 remains OPEN/BLOCKED. Do not generate, install, rotate, revoke, or remove any production credential until external consumer ownership and migration paths are established.
