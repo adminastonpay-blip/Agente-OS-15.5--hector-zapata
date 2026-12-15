@@ -70,3 +70,20 @@ test("rejects invalid account or missing token before making a request", async (
     apiToken: "",
   }), /CLOUDFLARE_API_TOKEN/);
 });
+
+test("does not include Cloudflare error response bodies in thrown errors", async () => {
+  await assert.rejects(() => auditCredentialMetadata({
+    accountId: "70e8821e0eeeccb401d9ba0b3f4dbfe8",
+    scriptName: "agente-os-15-5-hector-zapata",
+    apiToken: "test-token",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ secret: "must-not-leak" }),
+    }),
+  }), (error) => {
+    assert.match(error.message, /HTTP 403/);
+    assert.equal(error.message.includes("must-not-leak"), false);
+    return true;
+  });
+});
