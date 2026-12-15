@@ -177,3 +177,61 @@ Se intentó leer la protección de `main`, pero GitHub respondió 403 `Resource 
 5. No ejecutar workflows de despliegue ni migraciones remotas. No modificar ni borrar perfiles, Preview bindings o recursos Cloudflare.
 
 **Conclusión:** la decisión de un Worker permanente está aprobada, pero el ajuste de CI queda condicionado a conocer los checks obligatorios de `main` y separar pruebas locales de despliegues remotos.
+
+
+## 12. Auditoría live posterior a PR #316 — 2026-12-15 04:45–04:47 UTC
+
+Esta sección supersede los puntos de la sección 11 que quedaron desactualizados después de PR #316. Lecturas de GitHub y Cloudflare; no se hicieron mutaciones.
+
+### 12.1 CI y perfiles
+
+- PR #316 quedó incorporado en `main` en el commit `91af9ba97bc4165d07f7d9f02fe70bcd4f3b6bf2`.
+- En el workflow posterior al merge, los seis workflows consultados terminaron `success`.
+- `.github/workflows/cloudflare-ci.yml` conserva el dry-run del perfil productivo y el dry-run del perfil separado de registro AUPC. Ya no ejecuta dry-run de `wrangler.staging.toml`.
+- `test:staging-boundary` y `test:security` permanecen como controles de CI.
+- `.github/workflows/audit-staging-validation.yml` sigue disparándose en PR a `main`, pero ahora ejecuta pruebas de seguridad, TypeScript focalizado y `test:staging-boundary`; no despliega ni ejecuta Wrangler dry-run.
+- `.github/workflows/validate-audit-only-staging.yml` conserva validaciones locales/estáticas; no ejecuta dry-run remoto.
+- `.github/workflows/deploy-audit-only-staging.yml` y `.github/workflows/deploy-isolated-staging.yml` siguen siendo manuales (`workflow_dispatch`). El segundo puede aplicar migraciones remotas y desplegar; no ejecutarlo como parte de CI ni sin autorización operativa específica.
+- `wrangler.registry.toml` define `aston-aupc-key-registry` como servicio separado para despliegue futuro, pero ese Worker no apareció en el inventario live de scripts Cloudflare de esta auditoría.
+
+### 12.2 Inventario live de Workers
+
+La API de Cloudflare devolvió dos scripts desplegados en la cuenta:
+
+1. `agente-os-15-5-hector-zapata`: Worker permanente objetivo.
+2. `aston-engineering-api-staging`: Worker residual todavía desplegado.
+
+El Worker residual `aston-engineering-api-staging` mantiene un binding `DB` al mismo ID de D1 que producción (`db1`). Su endpoint `workers.dev` aparece deshabilitado, pero el script y su deployment siguen existiendo. Por tanto, no se puede afirmar que la transición a un único Worker esté cerrada. Es un bloqueo de aislamiento P0.
+
+**Tratamiento:** no usar el Worker residual; no desplegarlo, editarlo, desconectarlo ni borrarlo en esta etapa. Preparar primero un inventario de rutas, consumidores, deployments, datos y dependencias; solicitar autorización específica antes de cualquier contención o retiro.
+
+### 12.3 Preview y cola compartida
+
+- El perfil `[previews.*]` de `wrangler.toml` declara un producer de Preview dirigido a `aston-global-queue-preview`.
+- La lectura live de Cloudflare informa que Preview URLs del Worker productivo están habilitadas.
+- El diagrama live detecta una relación entre `aston-global-queue-preview` y el Worker productivo. La auditoría histórica ya había identificado al Worker productivo como consumidor de esa cola.
+- La lectura de bindings de la versión productiva muestra el binding normal `ETL_QUEUE` hacia `aston-global-queue`; esto no elimina el riesgo de la ruta Preview configurada por separado.
+
+**Tratamiento:** no habilitar ni probar Preview ni enviar mensajes a `aston-global-queue-preview` hasta demostrar aislamiento completo. No cambiar Preview, bindings ni colas sin una autorización específica.
+
+### 12.4 Configuración sensible y controles de rama
+
+- La lectura live de settings devuelve `API_KEY` como binding `plain_text`, no como `secret_text`. El valor no se copia a este documento. Esto confirma que PROD-001 sigue abierto; requiere plan coordinado de migración de consumidores y almacenamiento seguro. Esta auditoría no rotó ni revocó credenciales.
+- El binding live `DB` del Worker permanente sigue apuntando a `db1`; no se modificó.
+- GitHub informa que `main` no tiene branch protection habilitada y no tiene required status checks configurados. Por ello, aunque los seis workflows posteriores al merge hayan pasado, GitHub no está haciendo cumplir esos checks como requisito de protección de rama.
+
+**Tratamiento:** configurar protección de `main` y checks requeridos es una tarea administrativa separada. No cambiar settings de GitHub ni credenciales dentro de esta auditoría.
+
+### 12.5 Estado actualizado y criterios pendientes
+
+**Estado de transición: OPEN / BLOCKED.** PR #316 quitó gates de dry-run de staging, pero no completa la transición operativa.
+
+Antes de declarar un único Worker seguro y permanente deben resolverse, con aprobación y evidencia:
+
+1. El Worker residual `aston-engineering-api-staging` que aún comparte D1 `db1` con producción.
+2. El camino de Preview hacia la cola compartida consumida por producción.
+3. La protección de `main` y los checks obligatorios.
+4. PROD-001: migración coordinada de `API_KEY` desde binding `plain_text` a manejo de secreto, sin interrumpir consumidores.
+5. El plan de release/rollback basado en versión real y verificación de provenance.
+
+No se borraron Workers ni recursos, no se cambiaron bindings, no se tocaron secretos, no se ejecutaron migraciones y no hubo despliegues.
