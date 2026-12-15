@@ -73,6 +73,9 @@ jobs:
       - name: Assurance and Observability regression tests
         run: npm run test:observability
 
+      - name: Scheduled event fail-safe regression tests
+        run: npm run test:scheduled-event
+
       - name: Provenance certificate characterization tests
         run: npm run test:provenance-characterization
 

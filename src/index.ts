@@ -48,6 +48,7 @@ import { authorizeApiRequest } from "./security/mvsp-access";
 import { checkRequestRateLimit, enforceRequestBodyLimit } from "./security/request-guard";
 import { sessionStorageKey } from "./security/session-key";
 import { withRequestSpan, type TraceContext } from "./observability/request-span";
+import { handleScheduledEvent } from "./observability/scheduled-event";
 
 // Required: exported class names must match wrangler [exports.*] and bindings
 export {
@@ -555,5 +556,8 @@ export default {
   // per environment so this change does not activate production consumption.
   async queue(batch: MessageBatch<any>, env: Env): Promise<void> {
     await handleETLQueue(batch, env);
+  },
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    handleScheduledEvent(controller, env);
   },
 } satisfies ExportedHandler<Env>;
