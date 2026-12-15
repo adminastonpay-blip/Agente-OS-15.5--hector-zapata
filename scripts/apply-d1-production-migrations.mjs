@@ -80,24 +80,24 @@ function tableContracts(sql) {
 }
 function normalizeSchemaSql(sql) {
   return sql
-    .replace(/\\bIF\\s+NOT\\s+EXISTS\\b/gi, "")
-    .replace(/\\s+/g, " ")
-    .replace(/\\s*([(),])\\s*/g, "$1")
-    .replace(/\\s*;\\s*$/, "")
+    .replace(/\bIF\s+NOT\s+EXISTS\b/gi, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([(),])\s*/g, "$1")
+    .replace(/\s*;\s*$/, "")
     .trim()
     .toLowerCase();
 }
 function schemaContracts(sql) {
   const contracts = [];
-  const tablePattern = /CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(/gi;
+  const tablePattern = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/gi;
   let match;
   while ((match = tablePattern.exec(sql))) {
     const open = tablePattern.lastIndex - 1;
     let depth = 1, quote = null, close = open + 1;
     for (; close < sql.length && depth > 0; close++) {
       const ch = sql[close];
-      if (quote) { if (ch === quote && sql[close - 1] !== "\\\\") quote = null; }
-      else if (ch === "'" || ch === '"' || ch === "`") quote = ch;
+      if (quote) { if (ch === quote && sql[close - 1] !== "\\") quote = null; }
+      else if (ch === "'" || ch === '"' || ch === "\`") quote = ch;
       else if (ch === "(") depth++;
       else if (ch === ")") depth--;
     }
@@ -105,7 +105,7 @@ function schemaContracts(sql) {
     contracts.push({ type: "table", name: match[1], sql: sql.slice(match.index, close) });
     tablePattern.lastIndex = close;
   }
-  const indexPattern = /CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+IF\\s+NOT\\s+EXISTS\\s+([A-Za-z_][A-Za-z0-9_]*)\\b[\\s\\S]*?;/gi;
+  const indexPattern = /CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\b[\s\S]*?;/gi;
   while ((match = indexPattern.exec(sql))) {
     contracts.push({ type: "index", name: match[1], sql: match[0] });
   }
