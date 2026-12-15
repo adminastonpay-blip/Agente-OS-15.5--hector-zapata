@@ -26,7 +26,7 @@ Account inspected: the connected ASTON Cloudflare account.
 | Deployment inventory | One deployment; created 2026-11-23; one version at 100% | No evidence of a recent second deployment; not proof of zero traffic |
 | workers.dev | `enabled=false`, `previews_enabled=false` | Default workers.dev route is disabled |
 | Worker custom domains | Account API query for this service returned zero | No custom Worker domain found by this query |
-| Cron schedules | Empty | No configured Cron Trigger found |
+| Cron schedules | Direct `GET /workers/scripts/{script_name}/schedules` returned `*/30 * * * *` (created 2026-11-19) | A production Cron Trigger is active every 30 minutes; earlier inventory result was incomplete and is superseded by this direct endpoint |
 | Tail consumers | Empty | No tail consumer configured |
 | Secret bindings | Empty | No Worker secrets listed by the secrets inventory |
 | Queue bindings | No Queue resource binding in Worker settings/architecture scan | No direct queue binding found |
@@ -60,9 +60,13 @@ Cloudflare GraphQL `workersInvocationsAdaptive` was queried for the residual sta
 
 Cloudflare defines `scriptThrewException` as an unhandled JavaScript exception in the Worker runtime (Workers error 1101); it is distinct from an HTTP status code. This makes the production error metric a real runtime-exception finding requiring investigation, not a generic HTTP 4xx/5xx interpretation. The official Cloudflare documentation recommends `wrangler tail` for further exception investigation.
 
-Cloudflare Workers Observability Issues also returned one active issue for the production Worker: **“Handler does not export a scheduled() function”**, type `exception`, count `135`, with no resolved issues. The issue occurrence endpoint returned zero retained occurrence records for that issue at the time of this audit, so no stack trace, request context, or code location could be confirmed from the retrieved evidence. The issue count must not be equated to the full 1,300 invocation errors without further correlation.
+Cloudflare Workers Observability Issues also returned one active issue for the production Worker: **“Handler does not export a scheduled() function”**, type `exception`, count `135`, with no resolved issues. The occurrence endpoint returned no retained occurrence records, but the telemetry query endpoint did return the underlying event logs.
 
-The analytics and issue endpoints are read-only observations. They do not establish root cause, identify the initiating caller, or prove that every exception belongs to the same code path. The production Worker must remain unchanged while the exception is investigated through retained logs, source/version correlation, and a safe local reproduction.
+**Root cause confirmed for the scheduled-exception stream:** the direct Worker schedules endpoint reports a Cron Trigger `*/30 * * * *` (every 30 minutes), created 2026-11-19. The live deployed bundle and `src/index.ts` on `main` both export `fetch` and `queue`, but no `scheduled()` handler. The repository `wrangler.toml` also contains no `[triggers]`/Cron declaration. The deployed Worker therefore receives scheduled events that its entrypoint does not handle.
+
+A read-only Observability telemetry query for the last 7 days returned **183 distinct scheduled invocations** (549 log events, three records per invocation). Every invocation used cron `*/30 * * * *`, emitted the exact error **“Handler does not export a scheduled() function”**, and ran on deployed version `db1fa564-9d1f-4f04-b70a-f2de25cb04ae` (version 51). The runtime also emitted the warning that no ScheduledEvent handler exists. This directly confirms the root cause for the scheduled failures. It strongly explains the historical `scriptThrewException` volume; however, a complete 28-day one-to-one correlation of all 1,300 GraphQL errors was not established, so do not label every historical error as scheduled without that correlation.
+
+The evidence points to a stale/unintended production Cron Trigger rather than a missing feature required by the current application code. This is a diagnosis, not authorization to remove the trigger. Do not add a no-op `scheduled()` handler merely to suppress the alert: that would conceal an unexplained production schedule. The safe candidate remediation is to remove the unused Cron Trigger only after confirming with the owner that no scheduled business operation is intended and obtaining explicit operation-specific approval. Until then, leave the Worker unchanged.
 
 ## 5. Data and safety implications
 
@@ -76,7 +80,7 @@ Before retirement, the owner must decide whether any records, audit trails, or o
 
 All items below must be evidenced and reviewed before disabling or deleting the residual Worker:
 
-1. **Invocation evidence:** retain the completed 2026-09-17–2026-12-15 analytics query and repeat/extend it for the agreed observation window. Current result: no staging invocation rows returned; this does not by itself pass the gate.
+1. **Invocation evidence:** retain the completed 2026-09-17–2026-12-15 staging analytics query (no staging rows returned) and the production telemetry evidence above. For retirement, no staging invocation rows do not by themselves pass the gate. For production readiness, resolve or explicitly accept the active Cron Trigger exception after owner confirmation.
 2. **Caller inventory:** inspect account-wide Worker service bindings, routes, DNS/zone configuration, API clients, external schedulers, dashboards, and automation repositories for references to the script name and any known URL.
 3. **D1 impact review:** establish whether the residual Worker has written to production D1, identify relevant audit timestamps using schema-aware read-only queries, and determine whether any records/evidence need preservation. Do not alter production D1.
 4. **Owner confirmation:** obtain explicit confirmation that no external system or operator depends on the Worker.
@@ -108,4 +112,4 @@ This document does not authorize any stage C or stage E action.
 
 **RETIREMENT: BLOCKED / NOT AUTHORIZED.**
 
-The deployed staging Worker has no obvious public entry point or scheduled/queue trigger in the inspected inventory, but it remains bound to production D1. Cloudflare returned no invocation analytics rows for it during the queried 89-day period, while the production Worker returned 1,330 invocations including 1,300 `scriptThrewException` statuses over the 28-day production window. One active production Observability issue reports “Handler does not export a scheduled() function” (135 occurrences), but its retained-occurrence endpoint returned no details; root cause remains unconfirmed. External callers have not been conclusively ruled out. Retirement remains blocked; production exception investigation and external caller inventory are now priority gates.
+The deployed staging Worker has no obvious public entry point in the inspected inventory, but it remains bound to production D1. Cloudflare returned no invocation analytics rows for it during the queried 89-day period. Production analytics returned 1,330 invocations including 1,300 `scriptThrewException` statuses over the 28-day production window. The production exception stream is now explained at least for the scheduled portion: a live `*/30 * * * *` Cron Trigger invokes a Worker whose deployed code has no `scheduled()` handler; 183 such failed invocations were directly observed in 7-day telemetry, all on version 51. The full 1,300-error historical set has not yet been individually correlated. External callers of the residual staging Worker have not been conclusively ruled out. Retirement remains blocked; production Cron Trigger remediation requires owner confirmation and separate approval, and staging caller inventory remains outstanding.
