@@ -99,9 +99,17 @@ export async function authenticate(req: Request, env: Env): Promise<Identity | n
 
   const authorization = req.headers.get("Authorization") ?? "";
   const key = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (env.API_KEY && key && timingSafeEqual(key, env.API_KEY)) {
+  // API_KEY_NEXT is an overlap-only privileged credential. Provision it only
+  // as a Worker secret; retain API_KEY until every external caller is migrated.
+  const privilegedKeys = [env.API_KEY, env.API_KEY_NEXT].filter(
+    (candidate): candidate is string => typeof candidate === "string" && candidate.length > 0
+  );
+  const matchedPrivilegedKey = key
+    ? privilegedKeys.find((candidate) => timingSafeEqual(key, candidate))
+    : undefined;
+  if (matchedPrivilegedKey) {
     return {
-      actor: `apikey:${await keyFingerprint(key)}`,
+      actor: `apikey:${await keyFingerprint(matchedPrivilegedKey)}`,
       method: "apikey",
       tenant: "default",
       roles: ["admin", "executor"],
@@ -110,8 +118,8 @@ export async function authenticate(req: Request, env: Env): Promise<Identity | n
     };
   }
 
-  // Sensors can use a dedicated secret. Until it is configured, retain the
-  // legacy API_KEY fallback so existing sensors are not interrupted during rollout.
+  // Sensors can use a dedicated secret. During privileged-key overlap, keep the
+  // legacy sensor fallback tied only to API_KEY; API_KEY_NEXT is never a sensor key.
   const sensorKey = req.headers.get("X-Sensor-Key");
   // A dedicated sensor secret must be distinct from the privileged API key.
   const dedicatedSensorKey = env.SENSOR_API_KEY;

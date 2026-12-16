@@ -57,3 +57,23 @@ test("fails closed if the configured sensor secret equals the privileged API key
   });
   assert.equal(await authenticate(req, sharedEnv), null);
 });
+
+
+test("accepts the overlap Worker secret as a privileged Bearer credential", async () => {
+  const overlapEnv = { API_KEY: env.API_KEY, API_KEY_NEXT: "next-credential-for-tests" } as any;
+  const req = new Request("https://aston.example/private", {
+    headers: { Authorization: `Bearer ${overlapEnv.API_KEY_NEXT}` },
+  });
+  const identity = await authenticate(req, overlapEnv);
+  assert.equal(identity?.method, "apikey");
+  assert.deepEqual(identity?.roles, ["admin", "executor"]);
+  assert.equal(identity?.tenant, "default");
+});
+
+test("does not accept the overlap credential on the sensor header", async () => {
+  const overlapEnv = { API_KEY: "legacy-credential-for-tests", API_KEY_NEXT: "next-credential-for-tests" } as any;
+  const req = new Request("https://aston.example/v1/sensors/heartbeat", {
+    headers: { "X-Sensor-Key": overlapEnv.API_KEY_NEXT },
+  });
+  assert.equal(await authenticate(req, overlapEnv), null);
+});

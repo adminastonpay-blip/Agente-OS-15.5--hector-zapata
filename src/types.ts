@@ -56,6 +56,8 @@ export interface Env {
   CHAT_SAFETY_ENFORCED?: string;
   AUDIT_SECRET?: string;
   API_KEY?: string;
+  /** Temporary overlap credential for privileged Bearer clients; provision only as a Worker secret. */
+  API_KEY_NEXT?: string;
   /** Dedicated x402 payment entitlement credential; never authenticates an ASTON Identity. */
   PAYMENT_API_KEY?: string;
   /** Dedicated sensor credential; when absent, legacy API_KEY remains accepted for rollout compatibility. */
