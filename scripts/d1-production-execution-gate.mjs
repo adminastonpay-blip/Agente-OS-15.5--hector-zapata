@@ -6,9 +6,9 @@ export const PRODUCTION_TARGET = Object.freeze({
   databaseName: "sos-db",
   sourceCommit: "132f34301f9ca565386928a57a9b26a70e64c1a8",
   migrations: Object.freeze([
-    { version: "0001", path: "migrations-production/0001_canonical_governance_schema.sql", sha256: "ab4ae9d80c29ee0bc071a3b9657d00e70b97054e" },
-    { version: "0002", path: "migrations-production/0002_runtime_consumer_tables.sql", sha256: "35b0938677781b855df69d8197fbe4544d20eee9" },
-    { version: "0003", path: "migrations-production/0003_indexes_and_constraints.sql", sha256: "3122e32b38e35fc3df7dfd987d2134687baa0ab1" },
+    { version: "0001", path: "migrations-production/0001_canonical_governance_schema.sql", sha256: "50b2c0d33b4b9daeea137224352e02b4c94bd1f88b790b0404d4f01bb069dcb7" },
+    { version: "0002", path: "migrations-production/0002_runtime_consumer_tables.sql", sha256: "a0734d9e863879ca76ed21d95d2172b10d7d723701f480c17a7fa050ab34e2e6" },
+    { version: "0003", path: "migrations-production/0003_indexes_and_constraints.sql", sha256: "58b885ef59d9f77f7775be4df0f32da78653da63c11f82fb9c07bdb4d04c41c3" },
   ]),
 });
 
@@ -53,6 +53,8 @@ export function validateProductionAuthorization({ remote, acknowledgeProduction,
   assert.equal(databaseId, PRODUCTION_TARGET.databaseId, "D1 UUID mismatch; refusing production execution.");
   assert.equal(databaseName, PRODUCTION_TARGET.databaseName, "D1 name mismatch; refusing production execution.");
   assert.equal(sourceCommit, PRODUCTION_TARGET.sourceCommit, "Pinned source commit mismatch; review and update the gate explicitly.");
+  assert.ok(Array.isArray(checksums) && checksums.every(value => /^[a-f0-9]{64}$/.test(value)),
+    "Migration checksums must be lowercase 64-character SHA-256 values; refusing production execution.");
   assert.deepEqual(checksums, PRODUCTION_TARGET.migrations.map(item => item.sha256), "Pinned migration SHA-256 mismatch; refusing production execution.");
   return true;
 }
