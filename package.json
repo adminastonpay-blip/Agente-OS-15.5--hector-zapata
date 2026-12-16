@@ -28,6 +28,7 @@
     "audit:worker-credential-metadata": "node scripts/audit-worker-credential-metadata.mjs",
     "test:d1-schema-reconciliation": "node scripts/test-d1-schema-reconciliation.mjs",
     "test:d1-production-migration-contract": "node scripts/test-d1-production-migration-contract.mjs",
+    "test:d1-production-execution-gate": "node --test scripts/d1-production-execution-gate.test.mjs",
     "test:d1-migration-runner-rollback": "node scripts/test-d1-migration-runner-rollback.mjs",
     "test:d1-runtime-consumer-contract": "node scripts/test-d1-runtime-consumer-contract.mjs",
     "test:d1-schema-snapshot-rehearsal": "node scripts/test-d1-schema-snapshot-rehearsal.mjs",
