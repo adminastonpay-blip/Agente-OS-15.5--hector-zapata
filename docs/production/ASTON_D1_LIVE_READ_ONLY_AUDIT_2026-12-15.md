@@ -16,6 +16,16 @@
 | 0002 | `a0734d9e863879ca76ed21d95d2172b10d7d723701f480c17a7fa050ab34e2e6` | MATCH |
 | 0003 | `58b885ef59d9f77f7775be4df0f32da78653da63c11f82fb9c07bdb4d04c41c3` | MATCH |
 
+## Exact production DDL comparison
+
+The live `sqlite_master` catalog was compared against the current versioned migration SQL and the two preserved Engineering table/index definitions:
+
+- **Tables:** 42 expected / 42 observed; no missing or unexpected names; **0 DDL mismatches**.
+- **Indexes:** 41 expected / 41 observed; no missing or unexpected names; **0 DDL mismatches**.
+- The 40 migration-created tables (including `schema_migrations`) and 39 migration-created indexes match their source SQL after formatting-only normalization.
+- The two pre-existing Engineering tables and their two indexes also match their preserved definitions.
+- The read-only DDL query reported `rowsWritten: 0`.
+
 ## Defect found and correction
 
 The prior production execution gate populated its `sha256` fields with 40-character Git blob SHA-1 identifiers. Those values were not SHA-256 checksums and could not match the 64-character checksums recorded by the migration runner.
@@ -24,7 +34,7 @@ The isolated code correction replaces those pins with the verified 64-character 
 
 ## Scope and remaining work
 
-This audit establishes ledger/checksum consistency and the observed application-table count. It does **not** establish exact DDL parity for every table/index, complete backup/restore assurance, application-level integrity, tenant isolation in production, or production runtime health.
+This audit establishes ledger/checksum consistency and exact DDL parity for the observed production table/index catalog. It does **not** establish complete backup/restore assurance, application-level integrity, tenant isolation in production, or production runtime health.
 
 No migration was re-run. No production data was changed. The D1 tool reported `rowsWritten: 0` for the ledger and catalog reads.
 
