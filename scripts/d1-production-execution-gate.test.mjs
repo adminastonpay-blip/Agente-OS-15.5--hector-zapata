@@ -32,13 +32,22 @@ const snapshot = {
   rowCounts: { aston_engineering_tasks: 0, aston_engineering_audit: 0 },
 };
 
+test("production migration pins are exact SHA-256 values matching the live D1 ledger", () => {
+  assert.deepEqual(checksums, [
+    "50b2c0d33b4b9daeea137224352e02b4c94bd1f88b790b0404d4f01bb069dcb7",
+    "a0734d9e863879ca76ed21d95d2172b10d7d723701f480c17a7fa050ab34e2e6",
+    "58b885ef59d9f77f7775be4df0f32da78653da63c11f82fb9c07bdb4d04c41c3",
+  ]);
+  assert.ok(checksums.every(value => /^[a-f0-9]{64}$/.test(value)));
+});
+
 test("authorization accepts only the exact pinned production target", () => {
   assert.equal(validateProductionAuthorization(auth), true);
   for (const [key, value] of Object.entries({
     remote: false, acknowledgeProduction: false, accountId: "wrong",
     databaseId: "457d72d6-388b-4dad-bdd0-b32d3e905e00",
     databaseName: "aston-rag-staging-db", sourceCommit: "deadbeef",
-    checksums: [checksums[0], "bad", checksums[2]],
+    checksums: [checksums[0], "ab4ae9d80c29ee0bc071a3b9657d00e70b97054e", checksums[2]],
   })) assert.throws(() => validateProductionAuthorization({ ...auth, [key]: value }));
 });
 
