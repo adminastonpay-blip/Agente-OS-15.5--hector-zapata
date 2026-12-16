@@ -375,6 +375,8 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
     throw new Error("human_approval_already_consumed_or_plan_claimed");
   }
 
+  const humanApproved = true; // the exact persisted approval was atomically claimed and consumed above
+
 
   const actions = await env.DB.prepare(
     `SELECT * FROM agent_actions WHERE tenant = ? AND plan_id = ? AND status = 'proposed' ORDER BY created_at`
