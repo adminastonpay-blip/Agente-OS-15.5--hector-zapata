@@ -21,6 +21,7 @@ test("bounded JSON rejects oversized streamed bodies without Content-Length", as
         controller.close();
       },
     }),
+    duplex: "half",
   });
   const result = await readBoundedJson(request, 64);
   assert.deepEqual(result, { ok: false, reason: "too_large" });
