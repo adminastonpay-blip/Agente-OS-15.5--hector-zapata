@@ -95,3 +95,29 @@ This stage is not complete until:
 - No use of Analytics Engine as the authoritative evidence ledger.
 - No change to current D1 production schema in this design slice.
 - No change to existing routes, security policy, or customer-facing behavior.
+
+
+## Storage architecture refinement — preserve semantic boundaries
+
+Repository inspection confirmed that `SafetyInterlock` already owns a tenant-scoped SQLite audit chain in Durable Object storage:
+
+- `audit_events` is append-only, with UPDATE/DELETE rejection triggers and a unique `(tenant, previous_hash)` constraint.
+- `/audit/verify` verifies a tenant's local hash chain.
+- `AUDIT_ARCHIVE` plus `OTS_VERIFIER` support external checkpoint verification when configured; the code returns unavailable rather than claiming successful external verification when dependencies are missing.
+- `AupcReceiptStore` is a separate immutable signed-receipt store and must not be repurposed for generic telemetry.
+
+**Important design correction:** do not append every request/operation span or metric sample to `audit_events`. That would mix high-volume, best-effort observability with security/audit events, increase Durable Object SQLite write pressure and storage growth, and make audit semantics less clear. Keep Analytics Engine/logs as the telemetry path. Use the existing SafetyInterlock chain only for bounded, security-relevant evidence such as policy/approval outcomes and explicitly selected incident or evaluation summaries. If durable operational evidence is needed, persist bounded aggregate/incident records at a controlled cadence, with explicit idempotency, size limits, tenant authorization, and retention/anchoring policy.
+
+The existing audit chain is a strong reuse candidate, not a blanket evidence sink. Before integration, verify its actual Durable Object instance/tenant routing, caller authorization at the service boundary, payload size/depth constraints, retention behavior, write-failure semantics, and restart/restore behavior. The presence of a tenant column and chain verifier alone does not prove all of those controls.
+
+### Performance and reliability constraints
+
+- Never add synchronous durable writes to every request's hot path solely to improve telemetry completeness.
+- Keep metric dimensions low-cardinality and non-identifying; do not use tenant or actor identifiers as global Analytics Engine dimensions.
+- Prefer periodic/threshold-triggered aggregates and incident snapshots over per-span persistence.
+- Bound serialized payload bytes, nesting depth, field count, and string lengths before hashing or storing.
+- Make duplicate submissions idempotent using a stable evidence identifier; conflicting reuse must fail closed.
+- Verification must be read-only and bounded by pagination/maximum event count to avoid unbounded reads.
+- Storage/anchor unavailability must be visible as unavailable/indeterminate; never silently downgrade a required durable-evidence guarantee.
+
+These constraints supersede any interpretation of the target envelope as requiring persistence of every telemetry span.
