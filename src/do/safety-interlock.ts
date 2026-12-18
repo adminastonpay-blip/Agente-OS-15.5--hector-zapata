@@ -17,6 +17,7 @@ import { hashAuditRecord, verifyAuditChain } from "../security/audit-chain";
 import { sha256Hex, writeImmutableCheckpoint, verifyExternalOtsAnchor } from "../security/audit-anchor";
 import { canonicalizeJson } from "../core/attestation";
 import { verifySafetyApproverToken } from "../core/safety-approver-token";
+import { readBoundedJson } from "../security/bounded-json";
 
 export class SafetyInterlock {
   private state: DurableObjectState;
@@ -158,7 +159,11 @@ export class SafetyInterlock {
       return Response.json({ status: "claimed", run_id: body.run_id, case_id: body.case_id });
     }
     if (u.pathname === "/audit/append" && req.method === "POST") {
-      const body = await req.json<{ tenant: string; actor: string; event_type: string; payload?: Record<string, unknown> }>().catch(() => null);
+      const parsed = await readBoundedJson<{ tenant: string; actor: string; event_type: string; payload?: Record<string, unknown> }>(req, 16 * 1024);
+      if (!parsed.ok && parsed.reason === "too_large") {
+        return Response.json({ ok: false, error: "audit_event_too_large", max_bytes: 16384 }, { status: 413 });
+      }
+      const body = parsed.ok ? parsed.value : null;
       const allowedEvents = new Set(["agent.plan.created", "agent.plan.rejected", "agent.plan.approved", "agent.plan.rejected_by_human", "agent.action.executed", "agent.action.blocked"]);
       if (!body || !/^[a-zA-Z0-9_-]{1,64}$/.test(body.tenant) || typeof body.actor !== "string" || !body.actor || body.actor.length > 128 || !allowedEvents.has(body.event_type) || !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
         return Response.json({ ok: false, error: "invalid_audit_event" }, { status: 400 });
