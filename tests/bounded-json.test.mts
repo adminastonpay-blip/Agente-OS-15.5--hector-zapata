@@ -15,6 +15,7 @@ test("bounded JSON accepts valid UTF-8 JSON within the byte budget", async () =>
 test("bounded JSON rejects oversized streamed bodies without Content-Length", async () => {
   const request = new Request("https://aston.internal/audit/append", {
     method: "POST",
+    duplex: "half",
     body: new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(JSON.stringify({ payload: "x".repeat(128) })));

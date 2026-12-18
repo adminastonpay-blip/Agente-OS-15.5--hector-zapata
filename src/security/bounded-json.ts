@@ -47,7 +47,7 @@ export async function readBoundedJson<T>(request: Request, maxBytes: number): Pr
   }
 
   try {
-    const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
     return { ok: true, value: JSON.parse(source) as T };
   } catch {
     return { ok: false, reason: "invalid_json" };
