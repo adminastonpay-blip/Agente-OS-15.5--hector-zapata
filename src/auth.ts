@@ -124,8 +124,11 @@ export async function authenticate(req: Request, env: Env): Promise<Identity | n
   // A dedicated sensor secret must be distinct from the privileged API key.
   const dedicatedSensorKey = env.SENSOR_API_KEY;
   if (
-    dedicatedSensorKey && env.API_KEY &&
-    timingSafeEqual(dedicatedSensorKey, env.API_KEY)
+    dedicatedSensorKey &&
+    [env.API_KEY, env.API_KEY_NEXT].some(
+      (privilegedKey) => typeof privilegedKey === "string" &&
+        privilegedKey.length > 0 && timingSafeEqual(dedicatedSensorKey, privilegedKey)
+    )
   ) return null;
   const configuredSensorKey = dedicatedSensorKey || env.API_KEY;
   if (configuredSensorKey && sensorKey && timingSafeEqual(sensorKey, configuredSensorKey)) {

@@ -77,3 +77,16 @@ test("does not accept the overlap credential on the sensor header", async () => 
   });
   assert.equal(await authenticate(req, overlapEnv), null);
 });
+
+
+test("fails closed if the sensor secret equals the overlap privileged key", async () => {
+  const sharedEnv = {
+    API_KEY: "legacy-admin-credential",
+    API_KEY_NEXT: "shared-overlap-credential",
+    SENSOR_API_KEY: "shared-overlap-credential",
+  } as any;
+  const req = new Request("https://aston.example/v1/sensors/heartbeat", {
+    headers: { "X-Sensor-Key": sharedEnv.SENSOR_API_KEY },
+  });
+  assert.equal(await authenticate(req, sharedEnv), null);
+});
