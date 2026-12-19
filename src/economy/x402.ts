@@ -48,8 +48,11 @@ export function paymentSatisfied(req: Request, env: Env): {
   const paymentKey = req.headers.get("X-Payment-Key") || "";
   const configuredPaymentKey = env.PAYMENT_API_KEY;
   const reusesPrivilegedKey = !!(
-    configuredPaymentKey && env.API_KEY &&
-    timingSafeEqual(configuredPaymentKey, env.API_KEY)
+    configuredPaymentKey &&
+    [env.API_KEY, env.API_KEY_NEXT].some(
+      (privilegedKey) => typeof privilegedKey === "string" &&
+        privilegedKey.length > 0 && timingSafeEqual(configuredPaymentKey, privilegedKey)
+    )
   );
   const reusesSensorKey = !!(
     configuredPaymentKey && env.SENSOR_API_KEY &&
