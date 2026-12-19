@@ -1,8 +1,15 @@
-# Route security-sensitive changes to the repository owner for review.
+# Route security-sensitive changes and release inputs to the repository owner for review.
 /.github/ @adminastonpay-blip
 /wrangler.toml @adminastonpay-blip
 /wrangler.*.toml @adminastonpay-blip
 /src/audit/ @adminastonpay-blip
 /src/safety/ @adminastonpay-blip
 /src/do/ @adminastonpay-blip
+/src/security/ @adminastonpay-blip
+/migrations/ @adminastonpay-blip
+/docs/TRUST-MANIFEST.md @adminastonpay-blip
+/docs/sovereign-assurance-layer/ @adminastonpay-blip
+/scripts/aston-offline-package.mjs @adminastonpay-blip
+/package.json @adminastonpay-blip
+/package-lock.json @adminastonpay-blip
 /schema.sql @adminastonpay-blip
