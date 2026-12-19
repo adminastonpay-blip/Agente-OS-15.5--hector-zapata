@@ -75,3 +75,12 @@ test("402 response advertises only the dedicated payment header, never API_KEY",
   assert.equal(body.how.or_payment_key, "X-Payment-Key: <PAYMENT_API_KEY>");
   assert.equal("or_api_key" in body.how, false);
 });
+
+
+test("payment credential equal to API_KEY_NEXT fails closed", () => {
+  const misconfigured = { ...env, API_KEY_NEXT: "overlap-admin-secret", PAYMENT_API_KEY: "overlap-admin-secret" };
+  assert.deepEqual(
+    paymentSatisfied(request({ "X-Payment-Key": misconfigured.PAYMENT_API_KEY }), misconfigured),
+    { paid: false, method: "none" }
+  );
+});
