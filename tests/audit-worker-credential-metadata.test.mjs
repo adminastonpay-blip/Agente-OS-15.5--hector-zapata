@@ -13,7 +13,10 @@ test("reports credential binding types and secret names without values", () => {
       ],
     },
   }, {
-    result: [{ name: "AUDIT_SECRET", type: "secret_text" }],
+    result: [
+      { name: "API_KEY_NEXT", type: "secret_text" },
+      { name: "AUDIT_SECRET", type: "secret_text" },
+    ],
   });
 
   assert.deepEqual(report.credentials, [
