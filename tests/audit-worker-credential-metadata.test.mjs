@@ -7,16 +7,21 @@ test("reports credential binding types and secret names without values", () => {
     result: {
       bindings: [
         { name: "API_KEY", type: "plain_text", text: "never-print-this" },
+        { name: "API_KEY_NEXT", type: "secret_text" },
         { name: "AUDIT_SECRET", type: "secret_text" },
         { name: "DB", type: "d1" },
       ],
     },
   }, {
-    result: [{ name: "AUDIT_SECRET", type: "secret_text" }],
+    result: [
+      { name: "API_KEY_NEXT", type: "secret_text" },
+      { name: "AUDIT_SECRET", type: "secret_text" },
+    ],
   });
 
   assert.deepEqual(report.credentials, [
     { name: "API_KEY", bindingType: "plain_text", presentAsSecret: false },
+    { name: "API_KEY_NEXT", bindingType: "secret_text", presentAsSecret: true },
     { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false },
     { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false },
     { name: "AUDIT_SECRET", bindingType: "secret_text", presentAsSecret: true },
@@ -30,6 +35,7 @@ test("handles empty or alternate Cloudflare secret-list shapes", () => {
     summarizeCredentialMetadata({ bindings: [] }, { secrets: [] }).credentials,
     [
       { name: "API_KEY", bindingType: null, presentAsSecret: false },
+      { name: "API_KEY_NEXT", bindingType: null, presentAsSecret: false },
       { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false },
       { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false },
       { name: "AUDIT_SECRET", bindingType: null, presentAsSecret: false },
