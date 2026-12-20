@@ -20,11 +20,11 @@ test("reports credential binding types and secret names without values", () => {
   });
 
   assert.deepEqual(report.credentials, [
-    { name: "API_KEY", bindingType: "plain_text", presentAsSecret: false },
-    { name: "API_KEY_NEXT", bindingType: "secret_text", presentAsSecret: true },
-    { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false },
-    { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false },
-    { name: "AUDIT_SECRET", bindingType: "secret_text", presentAsSecret: true },
+    { name: "API_KEY", bindingType: "plain_text", presentAsSecret: false, storageStatus: "plain_text" },
+    { name: "API_KEY_NEXT", bindingType: "secret_text", presentAsSecret: true, storageStatus: "secret" },
+    { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+    { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+    { name: "AUDIT_SECRET", bindingType: "secret_text", presentAsSecret: true, storageStatus: "secret" },
   ]);
   assert.equal(JSON.stringify(report).includes("never-print-this"), false);
   assert.equal(report.nonCredentialBindingCount, 1);
@@ -34,11 +34,11 @@ test("handles empty or alternate Cloudflare secret-list shapes", () => {
   assert.deepEqual(
     summarizeCredentialMetadata({ bindings: [] }, { secrets: [] }).credentials,
     [
-      { name: "API_KEY", bindingType: null, presentAsSecret: false },
-      { name: "API_KEY_NEXT", bindingType: null, presentAsSecret: false },
-      { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false },
-      { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false },
-      { name: "AUDIT_SECRET", bindingType: null, presentAsSecret: false },
+      { name: "API_KEY", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+      { name: "API_KEY_NEXT", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+      { name: "SENSOR_API_KEY", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+      { name: "PAYMENT_API_KEY", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
+      { name: "AUDIT_SECRET", bindingType: null, presentAsSecret: false, storageStatus: "absent" },
     ],
   );
 });
@@ -92,4 +92,25 @@ test("does not include Cloudflare error response bodies in thrown errors", async
     assert.equal(error.message.includes("must-not-leak"), false);
     return true;
   });
+});
+
+
+test("classifies contradictory and incomplete storage metadata without exposing values", () => {
+  const report = summarizeCredentialMetadata(
+    { bindings: [
+      { name: "API_KEY", type: "plain_text" },
+      { name: "API_KEY_NEXT", type: "secret_text" },
+      { name: "SENSOR_API_KEY", type: "plain_text" },
+    ] },
+    { secrets: [
+      { name: "API_KEY", type: "secret_text" },
+      { name: "PAYMENT_API_KEY", type: "secret_text" },
+    ] },
+  );
+  const byName = Object.fromEntries(report.credentials.map((item) => [item.name, item]));
+  assert.equal(byName.API_KEY.storageStatus, "conflicting_metadata");
+  assert.equal(byName.API_KEY_NEXT.storageStatus, "inconsistent_metadata");
+  assert.equal(byName.SENSOR_API_KEY.storageStatus, "plain_text");
+  assert.equal(byName.PAYMENT_API_KEY.storageStatus, "inconsistent_metadata");
+  assert.equal(byName.AUDIT_SECRET.storageStatus, "absent");
 });
