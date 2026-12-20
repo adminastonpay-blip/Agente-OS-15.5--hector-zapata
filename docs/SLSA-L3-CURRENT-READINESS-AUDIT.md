@@ -75,3 +75,53 @@ These are documentation corrections to make after owner review. This audit does 
 - Evidence is retained and the release gate blocks on missing or invalid attestations.
 
 **Conclusion:** ASTON has a useful SBOM and CI foundation, but Build L3 remains unproven. The next change should be a narrowly scoped, separately reviewed release-attestation pipeline—not a migration or a rewrite of the working ASTON OS runtime.
+
+
+## 8. Current-state revalidation — 2026-12-20
+
+**Audited ref:** `main`  
+**Workflow file SHA:** `c98d1166c8406c4fd72aeb764362ea02e063ca08`  
+**Method:** read-only inspection of the current workflow, current README, SLSA governance documents, IP strategy evidence notes, and repository metadata. No production resources, secrets, deployments, release tags, or runtime settings were changed.
+
+### 8.1 Controls currently present
+
+The current `.github/workflows/supply-chain-assurance.yml` provides:
+
+- SHA-pinned `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, and SLSA reusable workflow/verification actions.
+- `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, SPDX SBOM generation and structural/license-metadata validation.
+- Wrangler Worker bundle generation with `--dry-run`; no deploy command is used as a production deployment.
+- SHA-256 manifests for the SBOM and Worker dry-run bundle.
+- Upload of build evidence with 30-day artifact retention.
+- A separate reusable attestation job with OIDC identity and a separate independent verification job.
+- Verifier policy explicitly configured as SLSA spec `1.2`, policy `level: 2`, with required signatures, expected repository/branch, trusted-builder allowlist, and signer identity.
+
+The README accurately describes this configured workflow as policy level 2 and explicitly disclaims a complete Build L3 claim.
+
+### 8.2 SLSA level disposition
+
+**Current demonstrated workflow policy: SLSA provenance spec 1.2 / level 2. Build L3 is NOT established by the current workflow configuration.**
+
+A historical entry in `docs/production/ASTON_PRODUCTION_GAP_REGISTER.md` records that a verifier output printed “SLSA Level: 3 (spec v1.0)” for a run whose workflow inputs requested spec 1.2 and level 2; the same evidence notes that some BuildType controls were SKIP. The later IP strategy evidence explicitly warns not to treat that output as proof of complete Build L3. The configured verifier input and its actual policy must not be conflated with a displayed level string.
+
+The present workflow attests the SBOM and Worker dry-run bundle evidence using the watcher attestation workflow. This is useful build-evidence assurance, but the inspected configuration does not establish a dedicated versioned production release artifact built by a separately governed L3 trusted build platform with all L3 isolation/hardening requirements independently demonstrated. Nor does it prove that any deployed Worker is byte-for-byte the verified bundle.
+
+**Decision:** retain the accurate policy-level-2 description. Do not change badges, README claims, release policy, or set `level: 3` until the full applicable L3 requirements and negative verification tests are evidenced.
+
+### 8.3 Repository visibility and governance blocker
+
+The GitHub repository metadata returned **public** visibility during this 2026-12-20 audit. This conflicts with the owner's standing instruction that the repository remain private and with repository governance text that describes the intended private/proprietary posture. No visibility change was made in this audit.
+
+Treat the visibility discrepancy as a priority owner action: restore private visibility through an explicitly approved repository-settings operation, then revalidate access and workflow/attestation availability under the private repository plan. Do not assume that changing visibility is operationally neutral; check the applicable GitHub plan constraints before changing the attestation design.
+
+### 8.4 Remaining Stage 7 work
+
+1. Reconcile repository visibility with the owner's private-repository instruction.
+2. Inspect all workflow files for mutable third-party action references, untrusted-input-to-shell paths, excessive token permissions, and privileged jobs reachable from pull requests.
+3. Establish a release artifact boundary distinct from the Wrangler dry-run bundle.
+4. Decide on a trusted build platform compatible with the intended private repository and plan; review its isolation and provenance guarantees before adoption.
+5. Add negative tests for tampered artifacts, mismatched digest, wrong source ref, and untrusted workflow identity.
+6. Verify provenance for the exact candidate release artifact and map its digest to a deployment only after a separately approved release process.
+
+**Acceptance:** Stage 7 remains OPEN / PARTIAL. SBOM, dependency audit, signed provenance, and independent verification are present under the configured level-2 policy; repository visibility, complete workflow hardening, release artifact identity, L3 build isolation, and deployment traceability are not closed by this audit.
+
+**Change boundary:** documentation-only audit update proposed on a branch. No merge, production deployment, Cloudflare mutation, credential operation, or repository visibility change was performed.
