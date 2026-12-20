@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
-const REQUIRED_CREDENTIALS = ["API_KEY", "SENSOR_API_KEY", "PAYMENT_API_KEY", "AUDIT_SECRET"];
+const REQUIRED_CREDENTIALS = ["API_KEY", "API_KEY_NEXT", "SENSOR_API_KEY", "PAYMENT_API_KEY", "AUDIT_SECRET"];
 
 export function summarizeCredentialMetadata(settingsPayload, secretPayload) {
   const settings = settingsPayload?.result ?? settingsPayload;
