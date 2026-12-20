@@ -22,11 +22,15 @@ export function summarizeCredentialMetadata(settingsPayload, secretPayload) {
 
   const bindingByName = new Map(bindings.map(({ name, type }) => [name, type]));
   return {
-    credentials: REQUIRED_CREDENTIALS.map((name) => ({
-      name,
-      bindingType: bindingByName.get(name) ?? null,
-      presentAsSecret: secretNames.includes(name),
-    })),
+    credentials: REQUIRED_CREDENTIALS.map((name) => {
+      const bindingType = bindingByName.get(name) ?? null;
+      const presentAsSecret = secretNames.includes(name);
+      let storageStatus = "absent";
+      if (bindingType === "plain_text") storageStatus = presentAsSecret ? "conflicting_metadata" : "plain_text";
+      else if (bindingType === "secret_text" && presentAsSecret) storageStatus = "secret";
+      else if (bindingType === "secret_text" || presentAsSecret) storageStatus = "inconsistent_metadata";
+      return { name, bindingType, presentAsSecret, storageStatus };
+    }),
     nonCredentialBindingCount: bindings.filter(({ name }) => !REQUIRED_CREDENTIALS.includes(name)).length,
     secretNames,
   };
