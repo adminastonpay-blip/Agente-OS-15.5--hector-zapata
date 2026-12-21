@@ -1,10 +1,9 @@
 /**
- * Read-only Workers Analytics Engine query contract and strict aggregate-row adapter.
+ * Read-only Workers Analytics Engine SQL query contract and strict row adapter.
  *
- * This module performs no network I/O and holds no credentials. The authorized
- * caller executes the returned SQL, then passes its rows and an opaque scope
- * fingerprint here. Query failure must be surfaced as unavailable/unknown by
- * the caller; it must never be converted into a healthy evaluation.
+ * No network I/O or credentials live here. The caller executes the SQL through
+ * the account-scoped Workers Analytics Engine SQL API, then passes aggregate
+ * rows and an opaque scope fingerprint into this module.
  */
 import { ANOMALY_THRESHOLDS, type MetricWindow } from "./anomaly-detector.js";
 import type { AnomalyPipelineInput } from "./anomaly-pipeline.js";
@@ -14,12 +13,11 @@ export const ANALYTICS_BASELINE_WINDOWS = 5;
 export const ANALYTICS_QUERY_ROW_LIMIT = ANALYTICS_BASELINE_WINDOWS + 1;
 
 const SCOPE_FINGERPRINT = /^[a-f0-9]{64}$/;
-const ACCOUNT_TAG = /^[a-f0-9]{32}$/;
 const DATASET_NAME = /^[A-Za-z0-9_-]{1,128}$/;
 
 export interface AnalyticsEngineQuery {
+  /** Plain SQL body for POST /accounts/{account_id}/analytics_engine/sql. */
   query: string;
-  params: [string, string, string];
 }
 
 export interface AnalyticsEngineAggregateRow {
@@ -33,17 +31,19 @@ function safeInteger(value: unknown, min: number, max: number): value is number 
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
+function sqlDateTime(epochMs: number): string {
+  return new Date(epochMs).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
+}
+
 /**
  * Builds a bounded six-minute query for the existing request-span layout:
- * blob3 is the outcome, double1 is duration_ms, and _sample_interval weights
- * adaptively sampled rows. The caller supplies Account Analytics Read scope.
+ * blob3 is the outcome, double1 is duration_ms, and _sample_interval is the
+ * adaptive sampling weight. Account scope is enforced by the API token.
  */
 export function buildAnalyticsEngineMetricsQuery(input: {
-  accountTag: string;
   datasetName: string;
   evaluatedAtMs: number;
 }): AnalyticsEngineQuery {
-  if (!ACCOUNT_TAG.test(input.accountTag)) throw new TypeError("invalid_account_tag");
   if (!DATASET_NAME.test(input.datasetName)) throw new TypeError("invalid_dataset_name");
   if (!safeInteger(input.evaluatedAtMs, 1, Number.MAX_SAFE_INTEGER)) {
     throw new TypeError("invalid_evaluation_time");
@@ -52,8 +52,8 @@ export function buildAnalyticsEngineMetricsQuery(input: {
   const currentWindowEndMs = Math.floor(input.evaluatedAtMs / ANALYTICS_WINDOW_MS) * ANALYTICS_WINDOW_MS;
   const startMs = currentWindowEndMs - ANALYTICS_QUERY_ROW_LIMIT * ANALYTICS_WINDOW_MS;
   if (startMs <= 0) throw new RangeError("evaluation_time_before_supported_epoch");
-  const startIso = new Date(startMs).toISOString();
-  const endIso = new Date(currentWindowEndMs).toISOString();
+  const start = sqlDateTime(startMs);
+  const end = sqlDateTime(currentWindowEndMs);
 
   return {
     query: `SELECT
@@ -61,23 +61,21 @@ export function buildAnalyticsEngineMetricsQuery(input: {
   COUNT(*) AS sample_count,
   SUM(if(blob3 = 'server_error', 1, 0)) AS error_count,
   quantileExactWeighted(0.95)(double1, _sample_interval) AS p95_latency_ms
-FROM events.analyticsEngine."${input.datasetName}"
-WHERE accountTag = $1
-  AND timestamp >= $2
-  AND timestamp < $3
+FROM "${input.datasetName}"
+WHERE timestamp >= toDateTime('${start}')
+  AND timestamp < toDateTime('${end}')
   AND blob3 IN ('success', 'redirect', 'client_error', 'server_error')
 GROUP BY window_start_s
 ORDER BY window_start_s ASC
-LIMIT ${ANALYTICS_QUERY_ROW_LIMIT}`,
-    params: [input.accountTag, startIso, endIso],
+LIMIT ${ANALYTICS_QUERY_ROW_LIMIT}
+FORMAT JSON`,
   };
 }
 
 /**
- * Converts query rows into exactly one complete current minute and up to five
- * immediately preceding, contiguous baseline minutes. Gaps and sparse baseline
- * buckets shorten the baseline so the evaluator returns unknown rather than
- * treating missing telemetry as healthy or inventing zero-valued history.
+ * Converts query rows into one complete current minute and up to five
+ * immediately preceding, contiguous baseline minutes. Missing/sparse windows
+ * are not replaced with fabricated history.
  */
 export function adaptAnalyticsEngineRows(input: {
   rows: readonly AnalyticsEngineAggregateRow[];
@@ -144,8 +142,6 @@ export function adaptAnalyticsEngineRows(input: {
     baselineWindows.push(window);
   }
 
-  // Keep only the contiguous suffix nearest to the current window. A gap must
-  // not silently be skipped when constructing a baseline time series.
   while (baselineWindows.length > 0 &&
     baselineWindows[baselineWindows.length - 1].windowEndMs !== currentStartMs) {
     baselineWindows.pop();
