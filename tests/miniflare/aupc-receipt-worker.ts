@@ -17,7 +17,7 @@ function claim(tenantId: string, receiptId: string, operationId = "miniflare-op-
         receipt_type: "ASTON_AUPC",
         tenant_id: tenantId,
         receipt_id: receiptId,
-        operation: { operation_id: "miniflare-op-0001" },
+        operation: { operation_id: operationId },
       },
     },
   };
