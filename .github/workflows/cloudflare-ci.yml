@@ -401,6 +401,19 @@ jobs:
           console.log("PASS: cross-tenant lookup disclosed no receipt and changed evidence was rejected.");
           NODE
 
+          curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8789/?mode=concurrent" --output "$response_file"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync("/tmp/aston-miniflare-aupc.json", "utf8"));
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.attempts, 12);
+          assert.equal(result.createdCount, 1);
+          assert.equal(result.returnedReceiptIds, 1);
+          assert.equal(result.statuses.filter(status => status === 201).length, 1);
+          console.log("PASS: 12 concurrent duplicate claims produced exactly one durable receipt winner.");
+          NODE
+
           cat "$log_file"
 
   miniflare-aupc-key-registry-do:
