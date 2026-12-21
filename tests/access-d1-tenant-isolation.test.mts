@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateAccess, listPolicies, secureReadObjects } from "../src/access/access.ts";
+import { evaluateAccess, listPolicies, secureReadObjects, upsertPolicy } from "../src/access/access.ts";
 
 function recordingDb({ policies = [], objects = [] } = {}) {
   const calls = [];
@@ -100,6 +100,22 @@ test("secureReadObjects does not disclose rows when access policy denies", async
   assert.equal(result.allowed, false);
   assert.deepEqual(result.items, []);
   assert.equal(calls.some((c) => c.sql.includes("FROM objects")), false);
+});
+
+test("upsertPolicy binds ownership to authenticated identity, not caller-supplied tenant", async () => {
+  const { DB, calls } = recordingDb();
+  await upsertPolicy(DB as any, identity("tenant-alpha", ["policy_admin"]), {
+    name: "hostile tenant override",
+    tenant: "tenant-beta",
+    effect: "allow",
+  } as any);
+
+  const insert = calls.find((call) =>
+    call.kind === "run" && call.sql.includes("INSERT INTO access_policies")
+  );
+  assert.ok(insert, "policy insert must be recorded");
+  assert.equal(insert.args[1], "tenant-alpha");
+  assert.notEqual(insert.args[1], "tenant-beta");
 });
 
 test("tenant supplied as an untrusted option is not accepted as the query scope", async () => {
