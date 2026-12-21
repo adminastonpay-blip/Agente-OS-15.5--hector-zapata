@@ -125,3 +125,30 @@ Treat the visibility discrepancy as a priority owner action: restore private vis
 **Acceptance:** Stage 7 remains OPEN / PARTIAL. SBOM, dependency audit, signed provenance, and independent verification are present under the configured level-2 policy; repository visibility, complete workflow hardening, release artifact identity, L3 build isolation, and deployment traceability are not closed by this audit.
 
 **Change boundary:** documentation-only audit update proposed on a branch. No merge, production deployment, Cloudflare mutation, credential operation, or repository visibility change was performed.
+
+
+## 9. Current main-branch attestation evidence — 2026-12-20
+
+**Repository commit:** `092919b4759619fb402d59f59f24da9f14fb6fb3` (merge commit for PR #356)  
+**Workflow run:** [ASTON Supply Chain Assurance #50654781728](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/50654781728)  
+**Verification window:** 2026-12-20 17:09:56–17:10:20 UTC  
+**Change boundary:** CI execution only; no deployment or Cloudflare mutation.
+
+### Observed results
+
+- Dependency audit, SPDX SBOM and Wrangler Worker dry-run bundle: **SUCCESS**.
+- Signed SLSA provenance job: **SUCCESS**.
+- Independent provenance verification job: **SUCCESS**.
+- The verifier checked six exact subjects: SPDX SBOM, SBOM checksum, Worker bundle README, Worker bundle `index.js`, source map, and bundle checksum. All six subject checks returned **PASS** against the uploaded build-evidence artifact for this commit.
+- Source repository match, trusted builder allowlist, builder identity binding, and required L2 provenance fields returned **PASS**.
+- Invocation ID and resolved dependencies controls labelled L3 returned **PASS**.
+- Workflow inputs to the independent verifier were explicitly `spec: 1.2`, `level: 2`, `require-signatures: true`, `skip-buildtype-checks: false`, expected source repository, expected branch `main`, trusted builder, and Sigstore signer identity.
+- The verifier's human-readable header printed `SLSA Level: 3 (spec v1.0)`, while the actual configured policy input was spec 1.2 / level 2. BuildType controls for expected branch, tag, versioned tag, and workflow inputs were reported as **SKIP**.
+
+### Disposition
+
+This run proves a fresh signed provenance and independent verification pass for the exact SBOM and Wrangler **dry-run** bundle on the current main commit under the workflow's configured SLSA spec 1.2 / level-2 policy. The output's “Level 3 (spec v1.0)” display string is not accepted as evidence of complete Build L3 because the verifier was configured for level 2 and the listed BuildType controls were skipped.
+
+**Do not claim complete SLSA Build L3.** The current evidence does not prove a versioned production release artifact, full L3 build-platform isolation/hardening, or a byte-for-byte link between this dry-run bundle and a deployed Worker.
+
+**Acceptance:** signed provenance and independent verification are freshly VERIFIED for the named main-branch build-evidence artifact; full Build L3 and production deployment traceability remain OPEN.
