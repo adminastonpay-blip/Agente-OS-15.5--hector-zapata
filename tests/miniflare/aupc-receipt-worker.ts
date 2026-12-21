@@ -3,10 +3,10 @@ import { AupcReceiptStore } from "../../src/do/aupc-receipt-store.ts";
 export { AupcReceiptStore };
 
 const digest = "a".repeat(64);
-function claim(tenantId: string, receiptId: string) {
+function claim(tenantId: string, receiptId: string, operationId = "miniflare-op-0001") {
   return {
     tenant_id: tenantId,
-    operation_id: "miniflare-op-0001",
+    operation_id: operationId,
     receipt_id: receiptId,
     source_digest: digest,
     envelope: {
@@ -45,6 +45,28 @@ export default {
         const ok = a.status === 201 && aBody.created === true &&
           b.status === 201 && bBody.created === true;
         return Response.json({ ok, tenantA: aBody, tenantB: bBody }, { status: ok ? 200 : 500 });
+      }
+
+      if (mode === "concurrent") {
+        const attempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+          post(tenantA, "/claim", claim("tenant-a", `receipt-race-${index}`, "miniflare-concurrent-op-0001"))
+        ));
+        const results = await Promise.all(attempts.map(async response => ({
+          status: response.status,
+          body: await response.json() as any,
+        })));
+        const winners = results.filter(result => result.body.created === true);
+        const winnerIds = new Set(results.map(result => result.body.receipt_id));
+        const ok = winners.length === 1 &&
+          results.every(result => [200, 201].includes(result.status) && result.body.ok === true) &&
+          winnerIds.size === 1;
+        return Response.json({
+          ok,
+          attempts: results.length,
+          createdCount: winners.length,
+          returnedReceiptIds: winnerIds.size,
+          statuses: results.map(result => result.status).sort(),
+        }, { status: ok ? 200 : 500 });
       }
 
       const duplicate = await post(tenantA, "/claim", claim("tenant-a", "receipt-a-retry"));
