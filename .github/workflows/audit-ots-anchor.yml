@@ -20,14 +20,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Install OpenTimestamps client
-        run: python -m pip install --disable-pip-version-check opentimestamps-client
+      - name: Install pinned OpenTimestamps client
+        run: python -m pip install --disable-pip-version-check "opentimestamps-client==0.8.0"
 
-      # AWS CLI v2 is installed from AWS's official installer. The staging script normalizes R2 endpoints to a secure HTTPS origin and validates Cloudflare's S3 host.
-      # Ubuntu 24.04 runner repositories do not reliably provide awscli via apt.
-      - name: Install AWS CLI v2 (official installer)
+      # Verify the official AWS CLI install script before executing it.
+      # The full fingerprint is pinned to AWS's published signing key.
+      - name: Install AWS CLI v2 (verify AWS PGP signature)
         run: |
-          curl -fsSL https://awscli.amazonaws.com/v2/install.sh | sudo bash -s -- --system
+          sudo apt-get update
+          sudo apt-get install -y gnupg
+          gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys A6310ACC4672475C
+          fingerprint="$(gpg --batch --with-colons --fingerprint A6310ACC4672475C | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$fingerprint" = "FB5DB77FD5C118B80511ADA8A6310ACC4672475C"
+          curl -fsSL https://awscli.amazonaws.com/v2/install.sh -o install.sh
+          curl -fsSL https://awscli.amazonaws.com/v2/install.sh.sig -o install.sh.sig
+          gpg --batch --verify install.sh.sig install.sh
+          sudo bash install.sh --system
           aws --version
 
       - name: Install jq
