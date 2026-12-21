@@ -26,17 +26,19 @@ When the optional `OBSERVABILITY` Analytics Engine binding exists, one data poin
 
 Unknown routes collapse to `/unmatched`; dynamic resource identifiers and query strings never become metric labels. Request/response bodies, authorization headers, IP addresses, tenant IDs, actor IDs, and exception messages are not emitted.
 
-## Configuration
+## Configuration and live-evidence boundary
 
-No binding is provisioned by this code change. To persist metrics in a later approved staging configuration, create a dedicated Analytics Engine dataset and add an environment-specific binding:
+The current tracked `wrangler.toml` declares an Analytics Engine dataset binding:
 
 ```toml
 [[analytics_engine_datasets]]
 binding = "OBSERVABILITY"
-dataset = "aston_request_spans"
+dataset = "Engine-Analilycs"
 ```
 
-Until that binding exists, structured Worker logs remain the fallback. Do not add this binding to production without separate resource review and explicit approval.
+This declaration is source configuration only. It does **not** prove that the intended live Worker has the binding, that writes are accepted, or that points can be queried with the expected freshness and retention. Verify those states separately for each environment and record the exact observation evidence.
+
+Structured Worker logs remain the fallback when the binding is absent or the sink write fails. The sink is best-effort and must not alter unrelated business responses. Do not create or mutate production resources, change production bindings, or run production telemetry tests without separate resource review and explicit approval. Stage 8 evidence requirements are tracked in `docs/assurance/OBSERVABILITY_STAGE_8_EXECUTION.md`.
 
 ## Limits and next steps
 
