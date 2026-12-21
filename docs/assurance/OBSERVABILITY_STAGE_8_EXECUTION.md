@@ -29,6 +29,20 @@ Cloudflare's read-only Worker architecture inspection returned the following for
 
 This closes only the resource-presence check for the observed Worker. It does not prove Analytics Engine write acceptance, queryability, retention, dashboard freshness or alert delivery. Tracing being disabled is a concrete Stage 8 gap. No Cloudflare configuration was changed.
 
+### 2.1 Read-only Analytics Engine SQL observation
+
+A read-only Cloudflare Analytics Engine introspection and aggregate SQL query was performed on **2026-12-21** against the account containing the Worker. No telemetry was written and no Worker/resource configuration was changed.
+
+- Dataset discovered: `events.analyticsEngine.Engine-Analilycs`.
+- Schema introspection succeeded; standard Analytics Engine columns (`timestamp`, `blob1..blob20`, `double1..double20`, `index1`) were available.
+- Aggregate query over all retained rows returned **16 rows**, earliest timestamp **2026-12-04 17:34:09**, latest timestamp **2026-12-11 11:35:17**.
+- A separate rolling 24-hour aggregate query returned **0 rows**.
+- The SQL API query was read-only (`SELECT` only); no dimensions or event payloads were retrieved.
+
+Interpretation: dataset discovery and SQL queryability are proven for the account. Historical points exist, but the newest observed point is dated 2026-12-11 and there were no points in the preceding 24 hours at observation time. This is **not** proof of current ingestion, a staging write/query test, or retention policy. Treat live telemetry freshness as **stale/unverified** until an isolated non-production write followed by a query is proven.
+
+The dataset inspected belongs to the account that contains the production Worker. It was inspected read-only solely to establish current evidence; it must not be used for synthetic test writes. A separate isolated non-production dataset/resource must be independently identified before executing the 8B write/query test.
+
 ## 2. What is not yet proven
 
 The above evidence does **not** establish that the live Worker has the expected Analytics Engine binding, that data points are accepted, retained and queryable, that dashboards are fresh, or that alerts reach an operator. A declared Wrangler binding and successful dry-run are not live telemetry evidence.
