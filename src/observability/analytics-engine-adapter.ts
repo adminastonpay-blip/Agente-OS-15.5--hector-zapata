@@ -58,8 +58,8 @@ export function buildAnalyticsEngineMetricsQuery(input: {
   return {
     query: `SELECT
   toUnixTimestamp(toStartOfInterval(timestamp, INTERVAL '1' MINUTE)) AS window_start_s,
-  SUM(_sample_interval) AS sample_count,
-  SUM(_sample_interval * if(blob3 = 'server_error', 1, 0)) AS error_count,
+  COUNT(*) AS sample_count,
+  SUM(if(blob3 = 'server_error', 1, 0)) AS error_count,
   quantileExactWeighted(0.95)(double1, _sample_interval) AS p95_latency_ms
 FROM events.analyticsEngine."${input.datasetName}"
 WHERE accountTag = $1
