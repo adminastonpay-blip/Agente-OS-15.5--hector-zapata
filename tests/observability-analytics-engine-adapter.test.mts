@@ -43,24 +43,16 @@ test("builds a bounded Workers Analytics Engine SQL API query", () => {
   assert.ok(!query.query.includes("accountTag"));
   assert.equal(Object.keys(query).length, 1);
 });
-test("rejects unsafe account, dataset and time parameters", () => {
+test("rejects unsafe dataset and time parameters", () => {
   assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "not-an-account",
-    datasetName: "Engine-Analilycs",
-    evaluatedAtMs,
-  }), /account_tag/);
-  assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "1".repeat(32),
     datasetName: 'x"; DROP TABLE events',
     evaluatedAtMs,
   }), /dataset_name/);
   assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "1".repeat(32),
     datasetName: "Engine-Analilycs",
     evaluatedAtMs: Number.NaN,
   }), /evaluation_time/);
 });
-
 test("maps query-shaped weighted aggregates into contiguous evaluator windows", async () => {
   const input = adaptAnalyticsEngineRows({ rows: rows(), evaluatedAtMs, scopeFingerprint });
   assert.equal(input.baselineWindows.length, 5);
