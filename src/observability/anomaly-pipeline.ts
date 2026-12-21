@@ -11,7 +11,7 @@ import {
   type AnomalyEvidence,
   type AnomalyCode,
   type AnomalySeverity,
-} from "./anomaly-detector.ts";
+} from "./anomaly-detector.js";
 
 export interface AnomalyPipelineInput extends AnomalyEvaluationInput {
   /**
