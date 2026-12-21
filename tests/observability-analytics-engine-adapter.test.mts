@@ -34,7 +34,7 @@ test("builds a bounded Workers Analytics Engine SQL API query", () => {
     evaluatedAtMs,
   });
   assert.match(query.query, /FROM "aston_stage8b_isolated_20261221"/);
-  assert.match(query.query, /COUNT\(\*\) AS sample_count/);
+  assert.match(query.query, /count\(\) AS sample_count/);
   assert.match(query.query, /SUM\(if\(blob3 = 'server_error'/);
   assert.match(query.query, /quantileExactWeighted\(0\.95\)\(double1, _sample_interval\)/);
   assert.match(query.query, /LIMIT 6/);
