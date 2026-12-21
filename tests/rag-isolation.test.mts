@@ -305,4 +305,98 @@ describe("RAG tenant isolation and request security — TDD Green Phase", () => 
       "La ruta /v1/decide consultó Vectorize sin el filtro obligatorio de metadata tenant"
     );
   });
+
+  test("caller-supplied tenant and namespace cannot override authenticated RAG scope", async () => {
+    const upserts: any[] = [];
+    const queries: any[] = [];
+    const persistedRows: any[] = [];
+    const env: any = {
+      ...inferenceEnv(),
+      AI: aiMock(),
+      DB: {
+        prepare: (sql: string) => ({
+          bind: (...args: unknown[]) => ({
+            run: async () => {
+              if (sql.includes("INSERT INTO documents")) persistedRows.push({ sql, args });
+              return { success: true };
+            },
+          }),
+        }),
+      },
+      VECTORIZE: {
+        upsert: async (vectors: any[]) => { upserts.push(...vectors); return { count: vectors.length }; },
+        query: async (_vector: number[], options: any) => { queries.push(options); return { matches: [] }; },
+      },
+    };
+
+    const ingest = await handleV21(
+      "/v1/rag/ingest",
+      new Request("https://aston.test/v1/rag/ingest", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "alpha private fixture", tenant: "tenant-B", namespace: "tenant-B" }),
+      }),
+      env,
+      identity("tenant-A"),
+      json
+    );
+    assert.ok(ingest);
+    assert.equal(ingest.status, 200);
+    assert.ok(upserts.length > 0);
+    assert.ok(upserts.every((item) => item.namespace === "tenant-A" && item.metadata?.tenant === "tenant-A"));
+    assert.ok(persistedRows.length > 0);
+    assert.ok(persistedRows.every((row) => row.args[1] === "tenant-A"));
+
+    const query = await handleV21(
+      "/v1/rag/query",
+      new Request("https://aston.test/v1/rag/query", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: "fixture", tenant: "tenant-A", namespace: "tenant-A" }),
+      }),
+      env,
+      identity("tenant-B"),
+      json
+    );
+    assert.ok(query);
+    assert.equal(query.status, 200);
+    assert.equal(queries.length, 1);
+    assert.equal(queries[0].namespace, "tenant-B");
+    assert.deepEqual(queries[0].filter, { tenant: { $eq: "tenant-B" } });
+  });
+
+  test("RAG ingest and query fail closed for missing or oversized authenticated tenant", async () => {
+    let aiCalls = 0;
+    let vectorCalls = 0;
+    const env: any = {
+      ...inferenceEnv(),
+      AI: { run: async () => { aiCalls++; return { data: [[0.1, 0.2]], response: "unused" }; } },
+      DB: { prepare: () => ({ bind: () => ({ run: async () => ({ success: true }) }) }) },
+      VECTORIZE: {
+        upsert: async () => { vectorCalls++; return { count: 1 }; },
+        query: async () => { vectorCalls++; return { matches: [] }; },
+      },
+    };
+
+    for (const tenant of ["", "x".repeat(65)]) {
+      for (const path of ["/v1/rag/ingest", "/v1/rag/query"]) {
+        const response = await handleV21(
+          path,
+          new Request("https://aston.test" + path, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(path.endsWith("/ingest") ? { text: "fixture" } : { query: "fixture" }),
+          }),
+          env,
+          identity(tenant),
+          json
+        );
+        assert.ok(response);
+        assert.equal(response.status, 403, path + " must reject tenant scope: " + tenant.length);
+      }
+    }
+    assert.equal(aiCalls, 0, "embedding/model execution must not run without a valid tenant");
+    assert.equal(vectorCalls, 0, "Vectorize must not be called without a valid tenant");
+  });
+
 });
