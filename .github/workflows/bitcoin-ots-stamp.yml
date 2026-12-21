@@ -2,6 +2,11 @@ name: OpenTimestamps Bitcoin Proof
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_staging_stamp:
+        description: "Type STAMP-STAGING to stamp only the staging branch"
+        required: true
+        type: string
   push:
     branches:
       - feat/audit-staging-harness-21x
@@ -15,7 +20,7 @@ on:
       - ".github/workflows/bitcoin-ots-stamp.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ots-stamp-${{ github.ref }}
@@ -24,9 +29,23 @@ concurrency:
 jobs:
   stamp:
     name: Stamp staging branch tip
+    if: github.ref == 'refs/heads/feat/audit-staging-harness-21x'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
+      - name: Require explicit confirmation for manual staging runs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STAGING_CONFIRMATION: ${{ inputs.confirm_staging_stamp }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$STAGING_CONFIRMATION" != "STAMP-STAGING" ]]; then
+            echo "::error::Manual staging stamp requires the exact STAMP-STAGING confirmation."
+            exit 1
+          fi
+
       - name: Checkout complete history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -72,6 +91,7 @@ jobs:
         env:
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           git ots validate
           test -d .opentimestamps
           find .opentimestamps -type f -name '*.ots' -print -quit | grep -q .
