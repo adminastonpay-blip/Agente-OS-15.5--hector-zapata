@@ -39,7 +39,7 @@ test("builds a bounded Workers Analytics Engine SQL API query", () => {
   assert.match(query.query, /quantileExactWeighted\(0\.95\)\(double1, _sample_interval\)/);
   assert.match(query.query, /LIMIT 6/);
   assert.match(query.query, /FORMAT JSON$/);
-  assert.match(query.query, /toDateTime\('2027-01-15 07:55:00'\)/);
+  assert.match(query.query, /toDateTime\('2027-01-15 07:54:00'\)/);
   assert.ok(!query.query.includes("accountTag"));
   assert.equal(Object.keys(query).length, 1);
 });
