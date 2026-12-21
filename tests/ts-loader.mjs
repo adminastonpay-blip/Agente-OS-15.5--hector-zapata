@@ -10,11 +10,22 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier.startsWith(".") && !path.extname(specifier)) {
+  if (specifier.startsWith(".")) {
     const parent = context.parentURL ? fileURLToPath(context.parentURL) : process.cwd();
-    const candidate = path.resolve(path.dirname(parent), specifier + ".ts");
-    if (existsSync(candidate)) {
-      return { url: pathToFileURL(candidate).href, shortCircuit: true };
+    const extension = path.extname(specifier);
+    // TypeScript source uses NodeNext-style `.js` specifiers so the same import
+    // works after compilation. During tests, resolve that specifier to its
+    // sibling `.ts` source before delegating to Node's native resolver.
+    const sourceSpecifier = extension === ".js"
+      ? `${specifier.slice(0, -3)}.ts`
+      : !extension
+        ? `${specifier}.ts`
+        : null;
+    if (sourceSpecifier) {
+      const candidate = path.resolve(path.dirname(parent), sourceSpecifier);
+      if (existsSync(candidate)) {
+        return { url: pathToFileURL(candidate).href, shortCircuit: true };
+      }
     }
   }
   return nextResolve(specifier, context);
