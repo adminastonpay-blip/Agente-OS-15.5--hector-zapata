@@ -114,7 +114,7 @@ export function adaptAnalyticsEngineRows(input: {
     const endMs = startMs + ANALYTICS_WINDOW_MS;
     if (startMs % ANALYTICS_WINDOW_MS !== 0 ||
         startMs < currentStartMs - ANALYTICS_BASELINE_WINDOWS * ANALYTICS_WINDOW_MS ||
-        startMs >= currentStartMs ||
+        startMs > currentStartMs ||
         byStart.has(startMs)) {
       throw new TypeError("duplicate_or_out_of_range_analytics_window");
     }
