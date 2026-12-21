@@ -17,6 +17,18 @@ At the baseline commit:
 - The `test:observability` suite and post-merge workflow `ASTON Observability Anomaly Tests` passed for the baseline commit.
 - Post-merge Cloudflare CI run `50708463010` completed successfully for this commit.
 
+## 2. Initial read-only live observation
+
+Cloudflare's read-only Worker architecture inspection returned the following for `agente-os-15-5-hector-zapata` at **2026-12-21 01:59:31 UTC**:
+
+- Worker logs: **enabled**.
+- Worker traces: **disabled**.
+- Deployed `OBSERVABILITY` Analytics Engine binding: **present**, mapped to dataset `Engine-Analilycs`.
+- Deployment observed: `9b1e3003-245a-4e0b-8ad7-b0c70638a4df`, with one version receiving 100% traffic.
+- Preview URLs: disabled.
+
+This closes only the resource-presence check for the observed Worker. It does not prove Analytics Engine write acceptance, queryability, retention, dashboard freshness or alert delivery. Tracing being disabled is a concrete Stage 8 gap. No Cloudflare configuration was changed.
+
 ## 2. What is not yet proven
 
 The above evidence does **not** establish that the live Worker has the expected Analytics Engine binding, that data points are accepted, retained and queryable, that dashboards are fresh, or that alerts reach an operator. A declared Wrangler binding and successful dry-run are not live telemetry evidence.
