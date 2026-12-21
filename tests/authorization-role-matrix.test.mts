@@ -132,3 +132,34 @@ test("issuer identity history is limited to explicitly scoped Access readers", (
   assert.deepEqual(decision("approver", "GET", "/v1/issuer-identities/history"), { allowed: true });
   assert.deepEqual(decision("issuer_auditor", "GET", "/v1/issuer-identities/history"), { allowed: true });
 });
+
+
+test("unknown and empty role sets cannot acquire privileged write capability", () => {
+  const unknownRole: Identity = {
+    actor: "unknown-role", method: "access", tenant: "tenant-a",
+    roles: ["support_guest"], clearance: "internal",
+  };
+  const emptyRoles: Identity = {
+    actor: "empty-roles", method: "access", tenant: "tenant-a",
+    roles: [], clearance: "internal",
+  };
+  for (const identity of [unknownRole, emptyRoles]) {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      assert.deepEqual(
+        authorizeApiRequest(req(method, "/v1/operations/run"), "/v1/operations/run", identity),
+        { allowed: false, status: 403, error: "privileged_role_required" },
+        `${identity.actor} ${method}`,
+      );
+    }
+  }
+});
+
+test("policy_admin is not implicitly granted alternate policy mutation methods", () => {
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    assert.deepEqual(
+      decision("policy_admin", method, "/v1/access/policies"),
+      { allowed: false, status: 403, error: "privileged_role_required" },
+      method,
+    );
+  }
+});
