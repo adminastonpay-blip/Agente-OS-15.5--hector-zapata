@@ -16,7 +16,7 @@ The existing request-span writer emits:
 - `double2`: HTTP status code.
 - `_sample_interval`: Analytics Engine sample weight.
 
-The adapter uses the weighted sample interval for request count, 5xx error count, and exact weighted p95 latency. The error-rate contract is explicitly **server errors / represented requests**; 4xx responses are not counted as server errors.
+The SQL API applies sampling weights to `COUNT(*)` and `SUM(...)`; the p95 uses `quantileExactWeighted` with `_sample_interval` explicitly. The error-rate contract is explicitly **server errors / represented requests**; 4xx responses are not counted as server errors.
 
 ## Query contract
 
