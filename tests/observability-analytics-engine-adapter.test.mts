@@ -35,7 +35,8 @@ test("builds a bounded, parameterized Analytics Engine SQL query", () => {
     evaluatedAtMs,
   });
   assert.match(query.query, /events\.analyticsEngine\."Engine-Analilycs"/);
-  assert.match(query.query, /SUM\(_sample_interval\)/);
+  assert.match(query.query, /COUNT\(\*\) AS sample_count/);
+  assert.match(query.query, /SUM\(if\(blob3 = 'server_error'/);
   assert.match(query.query, /quantileExactWeighted\(0\.95\)\(double1, _sample_interval\)/);
   assert.match(query.query, /blob3 = 'server_error'/);
   assert.match(query.query, /LIMIT 6/);
