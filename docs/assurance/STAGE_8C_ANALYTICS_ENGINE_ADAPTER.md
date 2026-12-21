@@ -27,7 +27,7 @@ The SQL API applies sampling weights to `COUNT(*)` and `SUM(...)`; the p95 uses 
 - `error_count`
 - `p95_latency_ms`
 
-The account tag and UTC time bounds are parameters, not interpolated values. Dataset identifiers are validated before quoting. The query uses Cloudflare's supported `toStartOfInterval`, automatically sample-weighted `COUNT(*)` and `SUM(if(...))`, and explicitly weighted `quantileExactWeighted` operations.
+The account tag and UTC time bounds are parameters, not interpolated values. Dataset identifiers are validated before quoting. The query uses Cloudflare's supported `toStartOfInterval`, automatically sample-weighted `count()` and `SUM(if(...))`, and explicitly weighted `quantileExactWeighted` operations.
 
 ## Adapter trust and quality behavior
 
