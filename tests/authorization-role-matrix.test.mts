@@ -163,3 +163,33 @@ test("policy_admin is not implicitly granted alternate policy mutation methods",
     );
   }
 });
+
+
+test("provenance reservation quarantine is restricted to the dedicated Access issuer_admin role", () => {
+  assert.deepEqual(decision("anonymous", "POST", "/v1/provenance/reservations/quarantine"), {
+    allowed: false, status: 401, error: "authentication_required",
+  });
+  for (const role of ["viewer", "executor", "admin", "policy_admin", "approver", "issuer_auditor", "sensor", "apikey"]) {
+    assert.deepEqual(
+      decision(role, "POST", "/v1/provenance/reservations/quarantine"),
+      { allowed: false, status: 403, error: "privileged_role_required" },
+      role,
+    );
+  }
+  assert.deepEqual(
+    decision("issuer_admin", "POST", "/v1/provenance/reservations/quarantine"),
+    { allowed: true },
+  );
+  const apiKeyIssuer: Identity = {
+    ...identities.apikey, roles: ["issuer_admin"],
+  };
+  assert.deepEqual(
+    authorizeApiRequest(
+      req("POST", "/v1/provenance/reservations/quarantine"),
+      "/v1/provenance/reservations/quarantine",
+      apiKeyIssuer,
+    ),
+    { allowed: false, status: 403, error: "privileged_role_required" },
+    "issuer_admin role without the Access authentication method is insufficient",
+  );
+});
