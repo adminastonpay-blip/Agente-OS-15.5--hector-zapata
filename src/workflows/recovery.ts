@@ -13,6 +13,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     if (!m || typeof m.id !== "string" || !m.id ||
         typeof m.origin !== "string" || typeof m.pool_id !== "string" ||
         !m.pool_id.trim() || !Number.isSafeInteger(m.error_code) ||
+        !Number.isSafeInteger(m.created_at) || m.created_at < 0 ||
         !["low", "medium", "high", "critical"].includes(m.severity) ||
         typeof m.mission_token !== "string" || !m.mission_token) {
       throw new Error("invalid_recovery_mission_payload");
@@ -117,7 +118,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
       hypothesis,
       approval,
       remediationStatus,
-      createdAt: Date.now(),
+      createdAt: m.created_at,
     }));
 
     return {
