@@ -64,6 +64,15 @@ test("workflow ID reuse with different content fails closed", async () => {
   } finally { db.close(); }
 });
 
+test("workflow ID cannot be reused across tenants", async () => {
+  const db = makeD1();
+  try {
+    await persistRecoveryJournal(db, "workflow-001", record);
+    await assert.rejects(persistRecoveryJournal(db, "workflow-001",
+      { ...record, tenantId: "tenant-beta" }), /recovery_journal_idempotency_conflict/);
+  } finally { db.close(); }
+});
+
 test("missing D1 fails closed", async () => {
   await assert.rejects(persistRecoveryJournal(undefined, "workflow-001", record),
     /recovery_journal_d1_unavailable/);
