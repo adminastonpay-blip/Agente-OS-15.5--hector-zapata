@@ -1,0 +1,32 @@
+name: ASTON Stage 9C Mission Issuer Boundary
+
+on:
+  pull_request:
+    paths:
+      - "src/core/token-issuer.ts"
+      - "src/core/signature-adapter.ts"
+      - "src/core/mission-token.ts"
+      - "src/workflows/recovery.ts"
+      - "src/index.ts"
+      - "wrangler.toml"
+      - "tests/token-issuer.test.mts"
+      - "tests/recovery-e2e.test.mts"
+      - "tests/mission-issuer-boundary.test.mjs"
+      - "docs/assurance/STAGE_9C_MISSION_ISSUER_BOUNDARY.md"
+      - ".github/workflows/stage-9c-mission-issuer-boundary.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  issuer-boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify mission issuer boundary
+        run: node --test tests/mission-issuer-boundary.test.mjs
