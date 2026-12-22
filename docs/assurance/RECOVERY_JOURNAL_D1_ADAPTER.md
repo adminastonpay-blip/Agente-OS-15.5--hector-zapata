@@ -14,7 +14,7 @@ This change is additive. It does not modify wrangler.toml, provision bindings, r
 - Failure semantics: missing D1, failed insert, missing read-after-write, or digest/tenant mismatch throws. The Workflow cannot return journaled=true.
 
 ## Schema rollout gate
-migrations/20261222_recovery_workflow_journal.sql is an additive migration artifact. It has NOT been applied to any Cloudflare database. Before production rollout:
+migrations-production/0004_recovery_workflow_journal.sql is an additive migration artifact. It has NOT been applied to any Cloudflare database and is intentionally not added to the currently pinned three-migration production runner. The existing production execution gate and its checksum pins remain unchanged. A separate reviewed migration release must register and rehearse 0004 before any database application. Before production rollout:
 1. inspect the current sos-db schema and backup/export state;
 2. rehearse this exact migration against a disposable D1 database;
 3. verify table/indexes, tenant-scoped reads, retry/collision behavior, and restore procedure;
