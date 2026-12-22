@@ -5,6 +5,7 @@ import { probeRecoveryOrigin } from "../security/recovery-guard";
 import { MissionTokenVerifier, hashRecoveryMission } from "../core/mission-token";
 import { ControlGate } from "../core/control-gate";
 import { ModelRunner } from "../core/model-runner";
+import { persistRecoveryJournal } from "../core/recovery-journal";
 
 export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
   async run(event: WorkflowEvent<MissionParams>, step: WorkflowStep) {
@@ -104,27 +105,25 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
       ? "manual_action_required_automation_disabled"
       : "not_approved";
 
-    await (step.do as any)("persist-journal", {
+    const { mission_token: _discardedToken, created_by: _untrustedCreator, ...safeMission } = m;
+    const journal = await (step.do as any)("persist-journal", {
       retries: { limit: 1, delay: "1 second" },
-    }, async () => {
-      if (!this.env.JOURNAL) throw new Error("R2 JOURNAL binding required");
-      const { mission_token: _discardedToken, created_by: _untrustedCreator, ...safeMission } = m;
-      await this.env.JOURNAL.put(
-        `workflows/${event.instanceId}/result.json`,
-        JSON.stringify({
-          mission: safeMission,
-          authorized_subject: missionClaims.sub,
-          tenant: missionClaims.tenantId,
-          diag,
-          hypothesis,
-          approval,
-          remediation: { status: remediationStatus },
-          ts: Date.now(),
-        })
-      );
-      return { persisted: true };
-    });
+    }, async () => persistRecoveryJournal(this.env.DB, event.instanceId, {
+      tenantId: missionClaims.tenantId,
+      missionId: missionClaims.missionId,
+      authorizedSubject: missionClaims.sub,
+      mission: safeMission,
+      diagnostic: diag,
+      hypothesis,
+      approval,
+      remediationStatus,
+      createdAt: Date.now(),
+    }));
 
-    return { remediation_status: remediationStatus, journaled: true };
+    return {
+      remediation_status: remediationStatus,
+      journaled: true,
+      journal_sha256: journal.recordSha256,
+    };
   }
 }
