@@ -18,7 +18,7 @@ function stableJson(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, item]) => item !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b));
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return "{" + entries.map(([key, item]) => JSON.stringify(key) + ":" + stableJson(item)).join(",") + "}";
 }
 
@@ -38,11 +38,12 @@ export async function persistRecoveryJournal(
     throw new Error("recovery_journal_workflow_id_invalid");
   }
   if (!record.tenantId?.trim() || !record.authorizedSubject?.trim() ||
-      !record.missionId?.trim() || !Number.isSafeInteger(record.createdAt)) {
+      !record.missionId?.trim() || !Number.isSafeInteger(record.createdAt) || record.createdAt < 0) {
     throw new Error("recovery_journal_identity_or_timestamp_invalid");
   }
   if (!record.mission || record.mission.id !== record.missionId ||
       !Number.isSafeInteger(record.mission.error_code) ||
+      !Number.isSafeInteger(record.mission.created_at) || record.mission.created_at < 0 ||
       !["low", "medium", "high", "critical"].includes(record.mission.severity)) {
     throw new Error("recovery_journal_mission_invalid");
   }
