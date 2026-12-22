@@ -118,6 +118,9 @@ jobs:
       - name: Recovery end-to-end security chain
         run: npm run test:recovery-e2e
 
+      - name: Recovery D1 JOURNAL persistence contract (local SQLite only)
+        run: npm run test:recovery-journal-d1
+
       - name: Queue consumer acknowledgement and retry contract tests
         run: npm run test:queue-consumer
 
