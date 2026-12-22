@@ -6,7 +6,7 @@ import { persistRecoveryJournal } from "../src/core/recovery-journal.ts";
 
 function makeD1() {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../migrations/20261222_recovery_workflow_journal.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations-production/0004_recovery_workflow_journal.sql", import.meta.url), "utf8"));
   return {
     prepare(sql: string) {
       let values: unknown[] = [];
@@ -70,7 +70,7 @@ test("missing D1 fails closed", async () => {
 });
 
 test("migration is additive and includes tenant-scoped indexes", () => {
-  const sql = readFileSync(new URL("../migrations/20261222_recovery_workflow_journal.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../migrations-production/0004_recovery_workflow_journal.sql", import.meta.url), "utf8");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS recovery_workflow_journal/);
   assert.match(sql, /workflow_id TEXT PRIMARY KEY/);
   assert.match(sql, /idx_recovery_journal_tenant_created/);
