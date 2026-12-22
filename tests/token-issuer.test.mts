@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { TokenIssuer } from "../src/core/token-issuer.ts";
-import type { SignatureProvider } from "../src/core/signature-adapter.ts";
+import { KmsSignatureProvider, type SignatureProvider } from "../src/core/signature-adapter.ts";
 import { MissionTokenVerifier } from "../src/core/mission-token.ts";
 import type { Identity } from "../src/types.ts";
 
@@ -93,4 +93,53 @@ test("un token emitido con reloj de ayer es rechazado por el verificador actual"
   const { issuer, verifier } = await setup(yesterday);
   const token = await issuer.issueMissionToken(identity, mission);
   await assert.rejects(verifier.verify(token), /mission_token_expired_or_lifetime_invalid/);
+});
+
+
+test("KMS remoto indisponible: el emisor falla cerrado y no devuelve un token", async () => {
+  const failure = new Error("kms_unavailable");
+  let calls = 0;
+  const provider = new KmsSignatureProvider({
+    signEd25519: async () => {
+      calls++;
+      throw failure;
+    },
+  }, "arn:aws:kms:region:account:key/test-key");
+  const issuer = new TokenIssuer(provider, {
+    allowedOrigins: ["https://api.example.test"],
+    createJti: () => fixedJti,
+  });
+
+  await assert.rejects(
+    issuer.issueMissionToken(identity, mission),
+    /kms_unavailable/
+  );
+  assert.equal(calls, 1);
+});
+
+test("KMS remoto con firma Ed25519 de longitud incorrecta: no se emite token", async () => {
+  let calls = 0;
+  const provider = new KmsSignatureProvider({
+    signEd25519: async () => {
+      calls++;
+      return new Uint8Array(32);
+    },
+  }, "arn:aws:kms:region:account:key/test-key");
+  const issuer = new TokenIssuer(provider, {
+    allowedOrigins: ["https://api.example.test"],
+    createJti: () => fixedJti,
+  });
+
+  await assert.rejects(
+    issuer.issueMissionToken(identity, mission),
+    /kms_signature_invalid_ed25519_signature/
+  );
+  assert.equal(calls, 1);
+});
+
+test("KMS remoto sin key ID configurado se rechaza al construir el adaptador", () => {
+  assert.throws(
+    () => new KmsSignatureProvider({ signEd25519: async () => new Uint8Array(64) }, " "),
+    /kms_signature_key_id_required/
+  );
 });
