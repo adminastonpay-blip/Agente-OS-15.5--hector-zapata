@@ -8,6 +8,7 @@ This change is additive. It does not modify wrangler.toml, provision bindings, r
 ## Record contract
 - Primary idempotency key: Cloudflare Workflow instance ID (workflow_id).
 - Tenant boundary: tenant_id is persisted and checked on retries.
+- Stable timestamp: created_at comes from the accepted mission payload, so a workflow retry cannot create a different digest solely because wall-clock time advanced.
 - Integrity: SHA-256 over canonical JSON for the complete record.
 - Retry semantics: identical retries succeed; reuse of a workflow ID with different content fails closed.
 - Sensitive-data boundary: mission_token and untrusted created_by are excluded. Only verified subject and tenant are retained with safe mission fields, diagnostic, hypothesis, approval record, and remediation status.
