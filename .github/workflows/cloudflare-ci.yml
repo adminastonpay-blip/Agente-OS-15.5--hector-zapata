@@ -419,6 +419,25 @@ jobs:
           console.log("PASS: 12 concurrent duplicate claims produced exactly one durable receipt winner.");
           NODE
 
+          fail_closed_status="$(curl --connect-timeout 2 --max-time 10 --silent --show-error --output "$response_file" --write-out "%{http_code}" "http://127.0.0.1:8789/?mode=fail-closed" || true)"
+          if [[ "$fail_closed_status" != "200" ]]; then
+            echo "FAIL: AUPC fail-closed claim validation returned HTTP $fail_closed_status."
+            cat "$response_file" 2>/dev/null || true
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync("/tmp/aston-miniflare-aupc.json", "utf8"));
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.operationMismatchStatus, 400);
+          assert.equal(result.tenantMismatchStatus, 400);
+          assert.equal(result.malformedJsonStatus, 400);
+          assert.equal(result.invalidLookupStatus, 400);
+          assert.equal(result.invalidClaimsPersisted, false);
+          console.log("PASS: malformed and scope-mismatched AUPC claims fail closed before persistence.");
+          NODE
+
           cat "$log_file"
 
   miniflare-aupc-key-registry-do:
