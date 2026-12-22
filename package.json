@@ -56,7 +56,8 @@
     "test:issuer-identity": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/sovereign-issuer-identity.test.mts",
     "test:issuer-gateway": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/issuer-lifecycle-gateway.test.mts",
     "test:staging-boundary": "node --experimental-strip-types --test tests/staging-route-guard.audit-only.test.mts",
-    "test:staging-config-isolation": "node scripts/test-staging-config-isolation.mjs"
+    "test:staging-config-isolation": "node scripts/test-staging-config-isolation.mjs",
+    "test:queue-consumer": "node --experimental-loader ./tests/ts-loader.mjs --test tests/queue-consumer-ack-retry.test.mts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",

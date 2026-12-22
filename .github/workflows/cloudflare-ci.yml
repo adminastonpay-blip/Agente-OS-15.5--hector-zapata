@@ -118,6 +118,9 @@ jobs:
       - name: Recovery end-to-end security chain
         run: npm run test:recovery-e2e
 
+      - name: Queue consumer acknowledgement and retry contract tests
+        run: npm run test:queue-consumer
+
       - name: RAG tenant isolation red-team tests
         run: npm run test:rag-isolation
 
