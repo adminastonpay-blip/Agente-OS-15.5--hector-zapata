@@ -69,6 +69,48 @@ export default {
         }, { status: ok ? 200 : 500 });
       }
 
+      if (mode === "fail-closed") {
+        const operationMismatch = claim("tenant-a", "receipt-invalid-operation", "invalid-operation-0001");
+        operationMismatch.envelope.payload.operation.operation_id = "different-operation-0001";
+        const operationMismatchResponse = await post(tenantA, "/claim", operationMismatch);
+
+        const tenantMismatch = claim("tenant-a", "receipt-invalid-tenant");
+        tenantMismatch.envelope.payload.tenant_id = "tenant-b";
+        const tenantMismatchResponse = await post(tenantA, "/claim", tenantMismatch);
+
+        const malformedJsonResponse = await tenantA.fetch("https://aupc-test.internal/claim", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{",
+        });
+        const invalidLookupResponse = await post(tenantA, "/get", {
+          tenant_id: "",
+          receipt_id: "receipt-a",
+        });
+        const absentOperationMismatch = await post(tenantA, "/get", {
+          tenant_id: "tenant-a",
+          receipt_id: "receipt-invalid-operation",
+        });
+        const absentTenantMismatch = await post(tenantA, "/get", {
+          tenant_id: "tenant-a",
+          receipt_id: "receipt-invalid-tenant",
+        });
+        const ok = operationMismatchResponse.status === 400 &&
+          tenantMismatchResponse.status === 400 &&
+          malformedJsonResponse.status === 400 &&
+          invalidLookupResponse.status === 400 &&
+          absentOperationMismatch.status === 404 &&
+          absentTenantMismatch.status === 404;
+        return Response.json({
+          ok,
+          operationMismatchStatus: operationMismatchResponse.status,
+          tenantMismatchStatus: tenantMismatchResponse.status,
+          malformedJsonStatus: malformedJsonResponse.status,
+          invalidLookupStatus: invalidLookupResponse.status,
+          invalidClaimsPersisted: absentOperationMismatch.status !== 404 || absentTenantMismatch.status !== 404,
+        }, { status: ok ? 200 : 500 });
+      }
+
       const duplicate = await post(tenantA, "/claim", claim("tenant-a", "receipt-a-retry"));
       const duplicateBody = await duplicate.json() as any;
       const lookup = await post(tenantA, "/get", { tenant_id: "tenant-a", receipt_id: "receipt-a" });
