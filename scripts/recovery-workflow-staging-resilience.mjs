@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 const required = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "STAGING_D1_DATABASE_ID"];
 for (const key of required) {
@@ -25,6 +25,9 @@ if (!toml.includes(`database_id = "${process.env.STAGING_D1_DATABASE_ID}"`) ||
   throw new Error("BLOCKED: staging config does not match the dedicated Recovery D1 database");
 }
 if (toml.includes("sos-db")) throw new Error("BLOCKED: staging config unexpectedly references production sos-db");
+if (/^\[vars\]/m.test(toml)) {
+  throw new Error("BLOCKED: staging config already defines [vars]; refusing ambiguous runtime injection");
+}
 
 function invoke(command, args, env = process.env) {
   const result = spawnSync(command, args, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
@@ -83,6 +86,20 @@ function scalar(sqlText, key) {
 function vitest(file, env) {
   run("npx", ["vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts", file], env);
 }
+async function configureResilienceVars(prefix, phase) {
+  if (!/^resilience-test-[0-9]{13}-[a-f0-9]{8}$/.test(prefix)) {
+    throw new Error("BLOCKED: refusing to inject an invalid resilience prefix");
+  }
+  if (phase !== "interrupt" && phase !== "verify") {
+    throw new Error("BLOCKED: refusing to inject an invalid resilience phase");
+  }
+  // The Cloudflare Vitest plugin builds the Worker environment from Wrangler's
+  // parsed config. Injecting [vars] into this isolated staging-only config makes
+  // these values first-class Worker bindings, rather than Node-only env vars.
+  const runtimeConfig = `${toml.trimEnd()}\n\n[vars]\nASTON_RESILIENCE_PREFIX = ${JSON.stringify(prefix)}\nASTON_RESILIENCE_PHASE = ${JSON.stringify(phase)}\n`;
+  await writeFile(configPath, runtimeConfig, "utf8");
+  console.log(`RESILIENCE_BINDINGS_CONFIGURED: prefix=${prefix}; phase=${phase}`);
+}
 
 const prefix = `resilience-test-${Date.now()}-${randomUUID().slice(0, 8)}`;
 const like = `${prefix}-%`;
@@ -127,20 +144,19 @@ try {
     ...workflowEnv, ASTON_STAGING_SMOKE_PHASE: "verify",
   });
 
-  const resilienceEnv = {
-    ...process.env,
-    ASTON_RESILIENCE_PREFIX: prefix,
-    ASTON_RESILIENCE_PHASE: "interrupt",
-    ALLOW_REMOTE_STAGING_SMOKE: "1",
-  };
-  runExpectedExit("npx", [
+  await configureResilienceVars(prefix, "interrupt");
+  const resilienceArgs = [
     "vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts",
     "tests/recovery-workflow-staging/resilience-suite.test.ts",
-  ], 86, resilienceEnv);
-  run("npx", [
-    "vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts",
-    "tests/recovery-workflow-staging/resilience-suite.test.ts",
-  ], { ...resilienceEnv, ASTON_RESILIENCE_PHASE: "verify" });
+  ];
+  runExpectedExit("npx", resilienceArgs, 86, {
+    ...process.env, ALLOW_REMOTE_STAGING_SMOKE: "1",
+  });
+
+  await configureResilienceVars(prefix, "verify");
+  run("npx", resilienceArgs, {
+    ...process.env, ALLOW_REMOTE_STAGING_SMOKE: "1",
+  });
 
   rowsBeforeCleanup = scalar(
     `SELECT COUNT(*) AS test_rows FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}';`,
@@ -155,7 +171,6 @@ try {
   if (!cleanupAllowed) {
     console.error("CLEANUP_SKIPPED: run prefix ownership was not established; no rows were deleted.");
   } else try {
-    // The prefix was proven absent before the run; delete only rows created under that exact run prefix.
     const deletion = sql(
       `DELETE FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}';`,
     );
