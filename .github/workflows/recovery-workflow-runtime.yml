@@ -11,6 +11,7 @@ on:
       - "vitest.recovery-workflow.config.ts"
       - "package.json"
       - "package-lock.json"
+      - ".npmrc"
       - ".github/workflows/recovery-workflow-runtime.yml"
   push:
     branches: ["chore/stage0-main-governance-and-pqc-e2e"]
