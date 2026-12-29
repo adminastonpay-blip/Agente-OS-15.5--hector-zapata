@@ -2,7 +2,6 @@ import { issueDcPqDecisionCertificate } from "../../src/provenance/decision-cert
 import { verifyDecisionCertificate } from "../../src/provenance/decision-certificate-verifier";
 import { canonicalJson, sha256Hex } from "../../src/provenance/hash";
 
-const enc = new TextEncoder();
 const b64 = (bytes: Uint8Array) => {
   let value = "";
   for (const byte of bytes) value += String.fromCharCode(byte);
