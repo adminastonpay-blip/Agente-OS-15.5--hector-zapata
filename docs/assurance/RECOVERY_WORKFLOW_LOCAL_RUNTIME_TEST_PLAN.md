@@ -157,3 +157,59 @@ Fuentes oficiales consultadas el 2026-12-29:
 - https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/
 - https://developers.cloudflare.com/workflows/build/test-workflows/
 - https://www.npmjs.com/package/@cloudflare/vitest-plugin
+
+
+## 9. Configuración Vitest sin cargar Wrangler — corrección basada en documentación oficial (2026-12-29)
+
+La documentación oficial actual de Workers Vitest confirma que `cloudflareTest()` admite directamente `main: "./src/index.ts"` junto con `miniflare`, sin especificar `wrangler` ni `config`. Esto es preferible a cualquier configuración derivada de `wrangler.toml` para evitar heredar el binding productivo `DB=sos-db`, secretos locales u otros bindings no requeridos.
+
+Configuración prevista (esqueleto; aún no incorporado ni ejecutado):
+
+```ts
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [
+    cloudflareTest({
+      main: "./src/index.ts",
+      remoteBindings: false,
+      miniflare: {
+        compatibilityDate: "2026-12-28",
+        compatibilityFlags: ["nodejs_compat"],
+        d1Databases: {
+          RECOVERY_JOURNAL_DB: "aston-recovery-workflow-vitest-local",
+        },
+        workflows: {
+          RECOVERY_WORKFLOW: {
+            name: "aston-recovery-workflow",
+            className: "RecoveryWorkflow",
+          },
+        },
+      },
+    }),
+  ],
+  test: {
+    include: ["tests/recovery-workflow-vitest/**/*.test.ts"],
+  },
+});
+```
+
+No declarar `DB`, `JOURNAL`, `AI`, secrets, Queue, Analytics Engine, Vectorize, Durable Object namespaces ni endpoints externos en este Miniflare config. No pasar `wrangler.configPath`. La documentación especifica que omitir tanto `config` como `wrangler` evita cargar archivos de configuración y secretos locales; `main` define el Worker real a probar. `miniflare` acepta opciones sin `script`/ `scriptPath` y `main` es la opción explícita para el entrypoint.
+
+Para la tabla de journal, crear un fixture de migración local exclusivo bajo `tests/recovery-workflow-vitest/migrations/` que contenga solo el SQL de `migrations-production/0004_recovery_workflow_journal.sql`; aplicar ese fixture a `env.RECOVERY_JOURNAL_DB` con `readD1Migrations()` + `applyD1Migrations()`, o ejecutar el mismo SQL aislado en el setup. No leer ni aplicar el directorio completo `migrations-production`.
+
+### Toolchain propuesto (no validado aún en ASTON)
+
+- Wrangler CLI: mantener el lock ya existente en `4.171.0`; no cambiar su resolución durante este paso.
+- `@cloudflare/vitest-plugin`: pin candidato `1.13.2`.
+- `vitest`: pin candidato `4.1.0`, dentro del peer range publicado por el plugin (`^4.1.0 || ^5.0.0`).
+- Node CI: workflow actual configura Node 22; Wrangler 4.171.0 requiere Node >=22.12.0, por lo que el setup debe seguir resolviendo una versión 22.x que cumpla ese mínimo.
+
+El manifiesto npm publicado del plugin 1.13.2 confirma el peer range de Vitest. Aun así, este tuple permanece **candidato** hasta que npm genere el lockfile, `npm ci` lo reproduzca y CI ejecute el test. No se modificaron package manifests ni lockfile en este commit.
+
+Fuentes oficiales:
+- https://developers.cloudflare.com/workers/testing/vitest-integration/configuration/ (opciones `main`, `miniflare`, omisión de config/Wrangler y carga de secretos).
+- https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/ (Workflow introspection y D1 migrations).
+- https://github.com/cloudflare/workers-sdk/blob/%40cloudflare/vitest-plugin%401.13.2/packages/vitest-plugin/package.json (peer dependency Vitest).
+- https://developers.cloudflare.com/workers/testing/vitest-integration/write-your-first-test/ (compatibilidad de versiones).
