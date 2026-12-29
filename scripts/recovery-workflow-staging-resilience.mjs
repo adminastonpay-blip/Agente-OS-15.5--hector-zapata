@@ -47,10 +47,9 @@ function runExpectedExit(command, args, expected, env = process.env) {
 }
 function parseJsonOutput(output) {
   const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
-  const start = clean.indexOf("[");
-  const objectStart = clean.indexOf("{");
-  const offset = start >= 0 && (objectStart < 0 || start < objectStart) ? start : objectStart;
-  if (offset < 0) throw new Error(`Wrangler did not return JSON: ${clean}`);
+  const line = clean.split("\n").find((item) => item.trim().startsWith("[") || item.trim().startsWith("{"));
+  if (!line) throw new Error(`Wrangler did not return JSON: ${clean}`);
+  const offset = clean.indexOf(line);
   return JSON.parse(clean.slice(offset).trim());
 }
 function findScalar(value, key) {
@@ -103,6 +102,11 @@ try {
   }
 
   baselineRows = scalar("SELECT COUNT(*) AS total_rows FROM recovery_workflow_journal;", "total_rows");
+  const baselinePrefix = scalar(
+    `SELECT COUNT(*) AS run_rows FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${'${like}'}';`,
+    "run_rows",
+  );
+  if (baselinePrefix !== 0) throw new Error("BLOCKED: unique resilience prefix already exists in staging");
   baselineSentinel = scalar(
     `SELECT COUNT(*) AS sentinel_rows FROM recovery_workflow_journal WHERE workflow_instance_id = '${sentinelId}';`,
     "sentinel_rows",
@@ -140,6 +144,7 @@ try {
     `SELECT COUNT(*) AS test_rows FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}';`,
     "test_rows",
   );
+  if (rowsBeforeCleanup !== 5) throw new Error(`Unexpected synthetic row count before cleanup: ${rowsBeforeCleanup}`);
   console.log(`ROWS_CREATED_BY_THIS_RUN_BEFORE_CLEANUP=${rowsBeforeCleanup}`);
 } catch (error) {
   testError = error;
@@ -162,7 +167,8 @@ try {
     const totalAfter = scalar("SELECT COUNT(*) AS total_rows FROM recovery_workflow_journal;", "total_rows");
     if (remaining !== 0) throw new Error(`CLEANUP_FAILED: ${remaining} resilience rows remain`);
     if (sentinelAfter !== baselineSentinel) throw new Error("CLEANUP_FAILED: pre-existing evidence row count changed");
-    console.log(`CLEANUP_VERIFIED: remaining=${remaining}; preserved_previous_evidence=${sentinelAfter}; total_rows_after_cleanup=${totalAfter}`);
+    if (baselineRows !== undefined && totalAfter !== baselineRows) throw new Error(`CLEANUP_FAILED: total row count changed from ${baselineRows} to ${totalAfter}`);
+    console.log(`CLEANUP_VERIFIED: remaining=${remaining}; preserved_previous_evidence=${sentinelAfter}; total_rows_before=${baselineRows}; total_rows_after=${totalAfter}`);
   } catch (error) {
     cleanupError = error;
     console.error("CLEANUP_FAILED:", error);
