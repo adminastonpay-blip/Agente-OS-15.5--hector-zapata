@@ -103,7 +103,7 @@ try {
 
   baselineRows = scalar("SELECT COUNT(*) AS total_rows FROM recovery_workflow_journal;", "total_rows");
   const baselinePrefix = scalar(
-    `SELECT COUNT(*) AS run_rows FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${'${like}'}';`,
+    `SELECT COUNT(*) AS run_rows FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}';`,
     "run_rows",
   );
   if (baselinePrefix !== 0) throw new Error("BLOCKED: unique resilience prefix already exists in staging");
