@@ -23,7 +23,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     // The durable step stores its result so Workflow retries do not re-consume a token
     // after this step has completed.
     const missionClaims = await (step.do as any)("verify-and-consume-mission-token", {
-      retries: { limit: 1, delay: "1 second" },
+      retries: { limit: 0, delay: "1 second" },
       timeout: "15 seconds",
     }, async () => {
       if (!this.env.MISSION_TOKEN_PUBLIC_KEY) throw new Error("mission_token_public_key_missing");
@@ -59,7 +59,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     };
 
     const hypothesis = await (step.do as any)("reason-hypothesis", {
-      retries: { limit: 1, delay: "1 second" },
+      retries: { limit: 0, delay: "1 second" },
       timeout: "30 seconds",
     }, async () => {
       if (!this.env.PII_HMAC_SECRET) throw new Error("pii_masking_secret_missing");
