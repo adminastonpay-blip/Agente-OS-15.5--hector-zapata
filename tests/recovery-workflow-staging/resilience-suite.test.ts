@@ -15,6 +15,7 @@ const phase = bindings.ASTON_RESILIENCE_PHASE;
 const tenantA = "tenant-a-resilience";
 const tenantB = "tenant-b-resilience";
 
+console.log(`RESILIENCE_TEST_BINDINGS: prefix=${prefix ?? "<missing>"}; phase=${phase ?? "<missing>"}`);
 if (!prefix || !/^resilience-test-[0-9]{13}-[a-f0-9]{8}$/.test(prefix)) {
   throw new Error("ASTON_RESILIENCE_PREFIX must be a unique resilience-test timestamp prefix");
 }
