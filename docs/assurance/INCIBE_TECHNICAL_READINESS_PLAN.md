@@ -130,3 +130,14 @@ Use separate measures: engineering implementation, verification, operational rea
 - Cloudflare D1 inventory did not contain `aston-d1-rehearsal`. The existing `aston-d1-restore-drill-20261215` contains 42 tables and is not treated as disposable; no migration was applied.
 - GitHub rulesets inventory returned an empty list. The branch-protection endpoint for `main` returned 403 to the connected integration, so fresh protection state could not be confirmed in this pass; the prior audit recorded `main` as unprotected.
 - No PR was created, no merge was attempted, and no production resource was modified.
+
+
+## Execution update — 2026-12-29 (authorized D1 rehearsal)
+- Owner authorized creation of a dedicated rehearsal D1 database and application of migration 0004 only there.
+- Created `aston-d1-rehearsal` (UUID `9c6bc8bf-e6a4-4a16-a604-c32eb8e099b8`), with read replication disabled.
+- Applied the exact migration 0004 DDL. Live Cloudflare D1 confirmed the table, all 11 columns, primary key, and both tenant indexes.
+- Live SQL checks: insert succeeded; identical retry produced zero additional changes; conflicting same-workflow insert did not overwrite the original; tenant A read returned one synthetic row and tenant B returned zero; invalid digest length was rejected by CHECK constraint.
+- All synthetic rehearsal rows were removed; final row count is zero.
+- Dedicated validation workflow run `52414023979` completed SUCCESS on commit `da3d3982ddf8b155286f5a2760318dbed54a5d10`. It passed identity/recovery/tenant tests, crypto/provenance/observability tests, and Recovery D1 local SQLite contract tests.
+- A fresh run `52414445306` is in progress for the latest evidence commit `9258c50307b2e5a744ff024af5240e9b1e28b51a`; do not claim it passed until completed.
+- Live D1 rehearsal does not prove Worker-to-D1 integration or production Recovery end-to-end. Production migration/binding/deployment remain untouched.
