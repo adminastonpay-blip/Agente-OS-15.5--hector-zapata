@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env, introspectWorkflowInstance } from "cloudflare:test";
+import { readRecoveryJournalD1 } from "../../src/core/recovery-journal-d1";
 
 const db = env.RECOVERY_JOURNAL_DB;
 const workflow = env.RECOVERY_WORKFLOW;
@@ -94,6 +95,17 @@ describe("RecoveryWorkflow — local workerd + isolated D1 only", () => {
     expect(payload.tenant).toBe("tenant-local-a");
     expect(payload.mission.mission_token).toBeUndefined();
     expect(payload.remediation.status).toBe("manual_action_required_automation_disabled");
+
+    // Verify the production reader enforces tenant scoping and payload integrity.
+    const ownRecord = await readRecoveryJournalD1(db, instanceId, "tenant-local-a");
+    expect(ownRecord?.mission_id).toBe("mission-local-001");
+    expect(await readRecoveryJournalD1(db, instanceId, "tenant-local-b")).toBeNull();
+
+    await db.prepare(
+      "UPDATE recovery_workflow_journal SET payload_json = ? WHERE workflow_instance_id = ?",
+    ).bind('{"tampered":true}', instanceId).run();
+    await expect(readRecoveryJournalD1(db, instanceId, "tenant-local-a"))
+      .rejects.toThrow("recovery_journal_payload_digest_mismatch");
   });
 
   it("fails closed when the real D1 journal write cannot persist", async () => {
