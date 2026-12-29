@@ -7,6 +7,7 @@ const wrangler = read("../wrangler.toml");
 const worker = read("../src/index.ts");
 const etl = read("../src/etl.ts");
 const recovery = read("../src/workflows/recovery.ts");
+const journalRouting = read("../src/core/recovery-journal-routing.ts");
 const legacyMissionConsumer = read("../src/queue/consumer.ts");
 const supervisor = read("../src/do/supervisor.ts");
 
@@ -32,10 +33,11 @@ test("Recovery remains a separately authenticated Workflow, not a generic queue 
   assert.match(recovery, /MissionTokenVerifier\.fromBase64UrlPublicKey/);
   assert.match(recovery, /hashRecoveryMission/);
   assert.match(recovery, /consumeMissionToken/);
-  assert.match(recovery, /persistRecoveryJournalD1/);
-  assert.match(recovery, /RECOVERY_JOURNAL_DB/);
-  assert.match(recovery, /r2-compatibility-fallback/);
-  assert.match(recovery, /recovery_journal_d1_or_r2_binding_required/);
+  assert.match(recovery, /persistRecoveryJournal\(/);
+  assert.match(journalRouting, /RECOVERY_JOURNAL_DB/);
+  assert.match(journalRouting, /r2-compatibility-fallback/);
+  assert.match(journalRouting, /recovery_journal_d1_or_r2_binding_required/);
+  assert.match(journalRouting, /must never trigger the legacy R2 compatibility path/);
   assert.match(recovery, /manual_action_required_automation_disabled/);
   assert.match(legacyMissionConsumer, /\/assign-mission/);
   assert.doesNotMatch(supervisor, /\/assign-mission/);

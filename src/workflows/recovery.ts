@@ -5,7 +5,7 @@ import { probeRecoveryOrigin } from "../security/recovery-guard";
 import { MissionTokenVerifier, hashRecoveryMission } from "../core/mission-token";
 import { ControlGate } from "../core/control-gate";
 import { ModelRunner } from "../core/model-runner";
-import { persistRecoveryJournalD1 } from "../core/recovery-journal-d1";
+import { persistRecoveryJournal } from "../core/recovery-journal-routing";
 
 export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
   async run(event: WorkflowEvent<MissionParams>, step: WorkflowStep) {
@@ -120,26 +120,16 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
         remediation: { status: remediationStatus },
       };
 
-      // Dedicated D1 is primary when explicitly bound in an isolated environment.
-      // Existing R2 JOURNAL remains a compatibility fallback during controlled migration.
-      if (this.env.RECOVERY_JOURNAL_DB) {
-        await persistRecoveryJournalD1(this.env.RECOVERY_JOURNAL_DB, {
-          workflow_instance_id: event.instanceId,
-          tenant_id: missionClaims.tenantId,
-          mission_id: m.id,
-          created_at: new Date(m.created_at).toISOString(),
-          payload: journalPayload,
-        });
-        return { persisted: true, backend: "d1" };
-      }
-      if (this.env.JOURNAL) {
-        await this.env.JOURNAL.put(
-          `workflows/${event.instanceId}/result.json`,
-          JSON.stringify({ ...journalPayload, ts: m.created_at }),
-        );
-        return { persisted: true, backend: "r2-compatibility-fallback" };
-      }
-      throw new Error("recovery_journal_d1_or_r2_binding_required");
+      // D1 is authoritative when bound. If it errors, routing propagates the
+      // failure and never silently falls through to the legacy R2 compatibility path.
+      return persistRecoveryJournal(this.env, {
+        workflow_instance_id: event.instanceId,
+        tenant_id: missionClaims.tenantId,
+        mission_id: m.id,
+        created_at: new Date(m.created_at).toISOString(),
+        payload: journalPayload,
+        compatibility_payload: { ...journalPayload, ts: m.created_at },
+      });
     });
 
     return { remediation_status: remediationStatus, journaled: true };
