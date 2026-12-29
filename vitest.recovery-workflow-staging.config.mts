@@ -1,21 +1,29 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-// Uses only the dedicated RECOVERY_JOURNAL_DB binding from this isolated
-// config. remoteBindings is deliberate and must only be used after the
-// staging database ID and credentials have been explicitly provisioned.
+// The Worker and RecoveryWorkflow run locally in workerd. Only the explicitly
+// remote=true RECOVERY_JOURNAL_DB binding in this isolated Wrangler config
+// connects to Cloudflare. No Worker is deployed by this test harness.
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      configPath: "./wrangler.recovery-staging.toml",
-      remoteBindings: true,
+      wrangler: {
+        configPath: "./wrangler.recovery-staging.toml",
+      },
+      miniflare: {
+        workflows: {
+          RECOVERY_WORKFLOW: {
+            name: "aston-recovery-workflow",
+            className: "RecoveryWorkflow",
+          },
+        },
+      },
     }),
   ],
   test: {
     include: ["tests/recovery-workflow-staging/**/*.test.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
-    pool: "forks",
     fileParallelism: false,
   },
 });
