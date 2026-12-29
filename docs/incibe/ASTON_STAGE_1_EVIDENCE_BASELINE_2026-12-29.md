@@ -86,7 +86,7 @@ Do not upgrade a status because a workflow exists, a test is named in package.js
 | Priority | Work item | Closure evidence | INCIBE value |
 |---|---|---|---|
 | P0 | Reconcile current main tests/workflows to exact runs and commits | Evidence index with run IDs, SHAs, conclusions and limitations | Prevents unsupported claims |
-| P0 | Re-inspect requester/approver separation and add negative tests if absent | Source diff + regression tests + green CI on PR head | Demonstrates human control and separation of duties |
+| P0 | Execute current self-approval regression tests on a named PR/main commit | Test results + green CI on exact SHA; preserve the no-self-approval invariant | Demonstrates human control and separation of duties |
 | P0 | Confirm RecoveryWorkflow five-control staging result | New run logs, five assertions, cleanup and baseline/sentinel checks | Demonstrates controlled recovery and tenant isolation |
 | P1 | Produce a repeatable synthetic demo for Control Gate → approval → evidence verification | Demo script, expected outputs, logs and limitations | Makes the technical proposition understandable |
 | P1 | Build a control/evidence traceability appendix | Control → source → test → CI run → limitation | Enables assessor review |
@@ -99,4 +99,19 @@ Do not upgrade a status because a workflow exists, a test is named in package.js
 - **Etapa 0:** not declared closed by this document.
 - **INCIBE readiness percentage:** not recalculated here. This static inventory adds traceability but earns no execution credit by itself.
 - **Production readiness:** not claimed.
-- **Next safe action:** inspect the exact current-main source for requester/approver separation, then run the focused tests on an isolated PR branch; independently resolve the RecoveryWorkflow staging workflow input/run issue.
+- **Next safe action:** run the focused self-approval and governed-approval tests on an isolated PR branch; independently resolve the RecoveryWorkflow staging workflow input/run issue.
+
+
+## 6. Reconciliation update — current main source inspection
+
+A second read-only inspection of the exact baseline commit `10afc26c97a8d24c6d0e55ae9f4aee1c788538c3` found that the historical 2026-12-08 self-approval gap has since been addressed in current source and tests:
+
+| Flow | Current source guard | Negative test located | Current status |
+|---|---|---|---|
+| SafetyInterlock defense decision | `src/do/safety-interlock.ts` rejects approval when approver equals original requester | `tests/safety-interlock-direct.test.mts` — requester cannot approve own action | Source + test located; execution on baseline commit not yet verified |
+| Defense approval route | `src/routes/defense.ts` compares Access actor with trusted `requester_actor` from approval context | `tests/defense-approval-attribution.test.mts` — `DEFENSE-APPROVAL-SELF-001` | Source + test located; execution on baseline commit not yet verified |
+| Governed agent plan | `src/agents/governed.ts` rejects when approver actor equals `plan.created_by` | `tests/agent-plan-tenant-isolation.test.mts` asserts rejection and no approval/update writes | Source + test located; execution on baseline commit not yet verified |
+
+This supersedes the older source-level gap as a description of the current source state. The older audit remains historical evidence and must not be presented as an unresolved current defect. No code changes were made during this inspection.
+
+**Revised O1 next action:** execute these three targeted test files and the relevant authorization suites on a pinned candidate commit, then capture the exact CI run and commit SHA. Until then, the correct status is **source + negative tests located; current execution not verified**.
