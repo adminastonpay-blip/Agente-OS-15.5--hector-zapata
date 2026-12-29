@@ -7,8 +7,9 @@ import {
 
 const db = env.RECOVERY_JOURNAL_DB;
 const workflow = env.RECOVERY_WORKFLOW;
-const phase = process.env.ASTON_STAGING_SMOKE_PHASE ?? "write";
-const workflowId = process.env.ASTON_STAGING_SMOKE_ID;
+const testBindings = env as unknown as Record<string, string>;
+const phase = testBindings.ASTON_STAGING_SMOKE_PHASE ?? "write";
+const workflowId = testBindings.ASTON_STAGING_SMOKE_ID;
 const activeIntrospectors: Array<{ dispose(): Promise<void> }> = [];
 
 if (!workflowId || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workflowId)) {
@@ -86,7 +87,7 @@ describe("RecoveryWorkflow — local workerd + dedicated remote staging D1", () 
       });
     }
 
-    // This read happens in a separate Vitest invocation during the verify phase.
+    // The verify phase runs in a separate Vitest invocation and new workerd runtime.
     const row = await readRecoveryJournalD1(db, workflowId, "tenant-A");
     expect(row).not.toBeNull();
     expect(row!.mission_id).toBe(mission.id);
@@ -96,8 +97,6 @@ describe("RecoveryWorkflow — local workerd + dedicated remote staging D1", () 
     expect(payload.tenant).toBe("tenant-A");
     expect(payload.mission.mission_token).toBeUndefined();
     expect(payload.remediation.status).toBe("manual_action_required_automation_disabled");
-
-    // Tenant B sees no record; tenant A can recover it after a fresh runtime.
     expect(await readRecoveryJournalD1(db, workflowId, "tenant-B")).toBeNull();
 
     // Repeating the exact journal write is idempotent across process restarts.
