@@ -69,6 +69,7 @@ export async function issueDcPqDecisionCertificate(
   }
   const publicKeySpki = await crypto.subtle.exportKey("spki" as any, generated.signingKeys.publicKey) as ArrayBuffer;
   const publicDer = new Uint8Array(publicKeySpki);
+  const publicKeyJwk = await crypto.subtle.exportKey("jwk", generated.signingKeys.publicKey);
   const unsigned: Omit<DcPqDecisionCertificate, "signature"> = {
     ...fields,
     certificate_version: "2.0",
@@ -86,6 +87,7 @@ export async function issueDcPqDecisionCertificate(
     key_id: identity.key_id,
     algorithm: "ML-DSA-65",
     public_key_spki_der_b64: base64(publicDer),
+    public_key_jwk: publicKeyJwk,
     status: "active",
     valid_from: identity.valid_from ?? new Date(fields.issued_at - 60_000).toISOString(),
     valid_until: identity.valid_until ?? null,
