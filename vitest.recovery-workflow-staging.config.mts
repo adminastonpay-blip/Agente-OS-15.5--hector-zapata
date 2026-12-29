@@ -14,6 +14,8 @@ export default defineConfig({
         bindings: {
           ASTON_STAGING_SMOKE_ID: process.env.ASTON_STAGING_SMOKE_ID ?? "",
           ASTON_STAGING_SMOKE_PHASE: process.env.ASTON_STAGING_SMOKE_PHASE ?? "write",
+          ASTON_RESILIENCE_PREFIX: process.env.ASTON_RESILIENCE_PREFIX ?? "",
+          ASTON_RESILIENCE_PHASE: process.env.ASTON_RESILIENCE_PHASE ?? "",
         },
         workflows: {
           RECOVERY_WORKFLOW: {
