@@ -1,21 +1,27 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-// The Worker and RecoveryWorkflow run locally in workerd. Only the explicitly
-// remote=true RECOVERY_JOURNAL_DB binding in this isolated Wrangler config
-// connects to Cloudflare. No Worker is deployed by this test harness.
+// Capture the per-invocation values while Vite loads this config. The parent
+// staging runner supplies these through spawnSync({ env }); keeping the
+// capture outside cloudflareTest's async callback avoids reading process.env
+// later, after the plugin has initialized its Worker runtime.
+const stagingSmokeId = process.env.ASTON_STAGING_SMOKE_ID ?? "";
+const stagingSmokePhase = process.env.ASTON_STAGING_SMOKE_PHASE ?? "write";
+const resiliencePrefix = process.env.ASTON_RESILIENCE_PREFIX ?? "";
+const resiliencePhase = process.env.ASTON_RESILIENCE_PHASE ?? "";
+
 export default defineConfig({
   plugins: [
-    cloudflareTest(async () => ({
+    cloudflareTest({
       wrangler: {
         configPath: "./wrangler.recovery-staging.toml",
       },
       miniflare: {
         bindings: {
-          ASTON_STAGING_SMOKE_ID: process.env.ASTON_STAGING_SMOKE_ID ?? "",
-          ASTON_STAGING_SMOKE_PHASE: process.env.ASTON_STAGING_SMOKE_PHASE ?? "write",
-          ASTON_RESILIENCE_PREFIX: process.env.ASTON_RESILIENCE_PREFIX ?? "",
-          ASTON_RESILIENCE_PHASE: process.env.ASTON_RESILIENCE_PHASE ?? "",
+          ASTON_STAGING_SMOKE_ID: stagingSmokeId,
+          ASTON_STAGING_SMOKE_PHASE: stagingSmokePhase,
+          ASTON_RESILIENCE_PREFIX: resiliencePrefix,
+          ASTON_RESILIENCE_PHASE: resiliencePhase,
         },
         workflows: {
           RECOVERY_WORKFLOW: {
@@ -24,7 +30,7 @@ export default defineConfig({
           },
         },
       },
-    })),
+    }),
   ],
   test: {
     include: ["tests/recovery-workflow-staging/**/*.test.ts"],
