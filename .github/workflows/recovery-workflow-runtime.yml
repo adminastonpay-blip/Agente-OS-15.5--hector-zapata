@@ -8,11 +8,12 @@ on:
       - "src/core/recovery-journal-d1.ts"
       - "src/index.ts"
       - "tests/recovery-workflow-vitest/**"
-      - "vitest.recovery-workflow.config.ts"
+      - "vitest.recovery-workflow.config.mts"
       - "package.json"
       - "package-lock.json"
       - ".npmrc"
       - ".github/workflows/recovery-workflow-runtime.yml"
+      - ".npmrc"
   push:
     branches: ["chore/stage0-main-governance-and-pqc-e2e"]
     paths:
@@ -20,7 +21,7 @@ on:
       - "src/core/recovery-journal-d1.ts"
       - "src/index.ts"
       - "tests/recovery-workflow-vitest/**"
-      - "vitest.recovery-workflow.config.ts"
+      - "vitest.recovery-workflow.config.mts"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/recovery-workflow-runtime.yml"
