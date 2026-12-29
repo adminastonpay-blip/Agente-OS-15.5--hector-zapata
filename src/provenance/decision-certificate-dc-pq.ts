@@ -69,7 +69,7 @@ export async function issueDcPqDecisionCertificate(
   }
   const publicKeySpki = await crypto.subtle.exportKey("spki" as any, generated.signingKeys.publicKey) as ArrayBuffer;
   const publicDer = new Uint8Array(publicKeySpki);
-  const publicKeyJwk = await crypto.subtle.exportKey("jwk", generated.signingKeys.publicKey);
+  const publicKeyJwk = await crypto.subtle.exportKey("jwk", generated.signingKeys.publicKey) as JsonWebKey;
   const unsigned: Omit<DcPqDecisionCertificate, "signature"> = {
     ...fields,
     certificate_version: "2.0",
