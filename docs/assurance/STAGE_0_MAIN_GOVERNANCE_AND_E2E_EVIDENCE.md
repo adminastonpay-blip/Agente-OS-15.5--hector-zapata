@@ -139,3 +139,30 @@ Archivos:
 | Tenant isolation de todas las operaciones reales de Recovery | OPEN |
 
 No se incrementa el porcentaje operativo hasta que los workflows finalicen y las limitaciones de signer/Workflow runtime se cierren con evidencia.
+
+
+### 4. CI completado — DC-PQ y Recovery Journal D1 (solo local)
+
+Fecha: 2026-12-29. Evidencia GitHub Actions:
+- Workflow: **Cloudflare CI #1433**, run ID `52426119130`.
+- Commit evaluado: `fdb24b6654aad54a36042bd4d0ba7e7b8af88fcb`.
+- Resultado del workflow: `completed / success`.
+- Job `Typecheck and Wrangler dry run`: SUCCESS. Incluye TypeScript check, suites de seguridad/regresión, validación de bundles Wrangler en dry-run, **Isolated PQC lab and DC-PQ DecisionCertificate end-to-end (local workerd only)** y **Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)**; ambos pasos terminaron SUCCESS.
+- Los cinco jobs Miniflare (AUPC receipt SQLite DO, SAFETY DO directo, Worker+SAFETY DO, sovereign key registry DO y issuer identity SQLite DO) terminaron SUCCESS.
+- Workflows asociados al mismo commit también completaron SUCCESS: RAG Tenant Isolation TDD, Supply Chain Assurance, Engineering API CI, audit-only staging validation, Dependency Vulnerability Audit, P1 Governance Integration, Stage 9C Queue and Recovery Contract, Observability Anomaly Tests, Secret Leak Scan, Stage 9C Mission Issuer Boundary y P1 Full Governance/AUPC Integration.
+
+**Conclusión:** el fallo de tipado de JWK quedó corregido y el CI de la rama vuelve a verde. Se acredita DC-PQ E2E en workerd local y Recovery Journal D1 en harness D1 local. Esto NO prueba KMS/HSM real, Cloudflare Workflow runtime desplegado con D1, staging live, ni producción. No se ejecutó despliegue ni migración productiva.
+
+### Estado posterior a CI
+
+| Control | Estado |
+|---|---|
+| TypeScript + Cloudflare CI #1433 | PASS |
+| DC-PQ ML-DSA-65 emisión/firma/transporte/verificación independiente en workerd local | PASS — local only |
+| Vectores negativos DC-PQ | PASS — local only |
+| Recovery Journal D1: persistencia/reinicio/idempotencia/aislamiento en D1 local | PASS — local only |
+| Miniflare AUPC / SAFETY / Sovereign Registry / Issuer Identity DO | PASS |
+| KMS/HSM y trust/timestamp externos | OPEN |
+| RecoveryWorkflow real desplegado con D1 | OPEN |
+| Aprobación independiente obligatoria en ruleset | OPEN |
+| Preparación de producción | NO-GO |
