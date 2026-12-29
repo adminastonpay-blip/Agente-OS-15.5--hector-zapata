@@ -91,6 +91,7 @@ let testError;
 let baselineRows;
 let baselineSentinel;
 let rowsBeforeCleanup;
+let cleanupAllowed = false;
 
 console.log(`STAGING_DATABASE=${databaseName}`);
 console.log(`RESILIENCE_PREFIX=${prefix}`);
@@ -107,6 +108,7 @@ try {
     "run_rows",
   );
   if (baselinePrefix !== 0) throw new Error("BLOCKED: unique resilience prefix already exists in staging");
+  cleanupAllowed = true;
   baselineSentinel = scalar(
     `SELECT COUNT(*) AS sentinel_rows FROM recovery_workflow_journal WHERE workflow_instance_id = '${sentinelId}';`,
     "sentinel_rows",
@@ -150,7 +152,9 @@ try {
   testError = error;
   console.error("RESILIENCE_SUITE_FAILED:", error);
 } finally {
-  try {
+  if (!cleanupAllowed) {
+    console.error("CLEANUP_SKIPPED: run prefix ownership was not established; no rows were deleted.");
+  } else try {
     // Unique per-run prefix; no wildcard supplied by the caller and no other rows are eligible.
     const deletion = sql(
       `DELETE FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}' AND tenant_id IN ('tenant-a-resilience','tenant-b-resilience');`,
