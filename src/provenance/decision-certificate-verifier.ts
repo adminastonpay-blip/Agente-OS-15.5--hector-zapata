@@ -56,8 +56,8 @@ export interface DecisionCertificateTrustResult {
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
-const DC1_DOMAIN = "ASTON:DecisionCertificate:DC-1\\0";
-const DCPQ_DOMAIN = "ASTON:DecisionCertificate:DC-PQ\\0";
+const DC1_DOMAIN = "ASTON:DecisionCertificate:DC-1\u0000";
+const DCPQ_DOMAIN = "ASTON:DecisionCertificate:DC-PQ\u0000";
 const ML_DSA_65_SIGNATURE_BYTES = 3309;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
