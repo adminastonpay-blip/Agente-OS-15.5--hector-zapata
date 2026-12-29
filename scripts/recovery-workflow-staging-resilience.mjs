@@ -86,19 +86,18 @@ function scalar(sqlText, key) {
 function vitest(file, env) {
   run("npx", ["vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts", file], env);
 }
-async function configureResilienceVars(prefix, phase) {
+async function configureResilienceRuntime(prefix, phase) {
   if (!/^resilience-test-[0-9]{13}-[a-f0-9]{8}$/.test(prefix)) {
     throw new Error("BLOCKED: refusing to inject an invalid resilience prefix");
   }
   if (phase !== "interrupt" && phase !== "verify") {
     throw new Error("BLOCKED: refusing to inject an invalid resilience phase");
   }
-  // The Cloudflare Vitest plugin builds the Worker environment from Wrangler's
-  // parsed config. Injecting [vars] into this isolated staging-only config makes
-  // these values first-class Worker bindings, rather than Node-only env vars.
-  const runtimeConfig = `${toml.trimEnd()}\n\n[vars]\nASTON_RESILIENCE_PREFIX = ${JSON.stringify(prefix)}\nASTON_RESILIENCE_PHASE = ${JSON.stringify(phase)}\n`;
-  await writeFile(configPath, runtimeConfig, "utf8");
-  console.log(`RESILIENCE_BINDINGS_CONFIGURED: prefix=${prefix}; phase=${phase}`);
+  // Avoid Worker/Miniflare environment propagation entirely. Vitest bundles this
+  // generated module into the test, so the exact values are compile-time imports.
+  const runtimeModule = `// Generated at runtime; do not edit.\nexport const ASTON_RESILIENCE_PREFIX = ${JSON.stringify(prefix)};\nexport const ASTON_RESILIENCE_PHASE = ${JSON.stringify(phase)};\n`;
+  await writeFile("tests/recovery-workflow-staging/resilience-runtime-config.ts", runtimeModule, "utf8");
+  console.log(`RESILIENCE_RUNTIME_CONFIGURED: prefix=${prefix}; phase=${phase}`);
 }
 
 const prefix = `resilience-test-${Date.now()}-${randomUUID().slice(0, 8)}`;
@@ -144,7 +143,7 @@ try {
     ...workflowEnv, ASTON_STAGING_SMOKE_PHASE: "verify",
   });
 
-  await configureResilienceVars(prefix, "interrupt");
+  await configureResilienceRuntime(prefix, "interrupt");
   const resilienceArgs = [
     "vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts",
     "tests/recovery-workflow-staging/resilience-suite.test.ts",
@@ -153,7 +152,7 @@ try {
     ...process.env, ALLOW_REMOTE_STAGING_SMOKE: "1",
   });
 
-  await configureResilienceVars(prefix, "verify");
+  await configureResilienceRuntime(prefix, "verify");
   run("npx", resilienceArgs, {
     ...process.env, ALLOW_REMOTE_STAGING_SMOKE: "1",
   });
