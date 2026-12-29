@@ -155,9 +155,9 @@ try {
   if (!cleanupAllowed) {
     console.error("CLEANUP_SKIPPED: run prefix ownership was not established; no rows were deleted.");
   } else try {
-    // Unique per-run prefix; no wildcard supplied by the caller and no other rows are eligible.
+    // The prefix was proven absent before the run; delete only rows created under that exact run prefix.
     const deletion = sql(
-      `DELETE FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}' AND tenant_id IN ('tenant-a-resilience','tenant-b-resilience');`,
+      `DELETE FROM recovery_workflow_journal WHERE workflow_instance_id LIKE '${like}';`,
     );
     console.log("CLEANUP_DELETE_RESULT=", JSON.stringify(deletion));
     const remaining = scalar(
