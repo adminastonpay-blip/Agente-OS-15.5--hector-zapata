@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 const required = [
   "CLOUDFLARE_API_TOKEN",
@@ -22,8 +24,7 @@ if (process.env.STAGING_D1_DATABASE_ID === "<STAGING_D1_DATABASE_ID>") {
 }
 
 const configPath = "wrangler.recovery-staging.toml";
-const config = (await import("node:fs/promises")).readFile;
-const toml = await config(configPath, "utf8");
+const toml = await readFile(configPath, "utf8");
 if (!toml.includes(`database_id = "${process.env.STAGING_D1_DATABASE_ID}"`)) {
   console.error("BLOCKED: STAGING_D1_DATABASE_ID does not match wrangler.recovery-staging.toml");
   process.exit(2);
@@ -58,8 +59,7 @@ function runCapture(command, args) {
   return `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 }
 
-// Read-only preflight: confirm that the migration-created table and index exist.
-// This script deliberately never applies migrations and never deploys a Worker.
+// Read-only preflight. No migration or deployment command is present here.
 const schema = runCapture("npx", [
   "wrangler", "d1", "execute", "aston-recovery-journal-staging",
   "--remote", "--config", configPath,
@@ -73,10 +73,13 @@ for (const expected of ["recovery_workflow_journal", "idx_recovery_workflow_jour
   }
 }
 
-// The Vitest suite performs controlled inserts into this dedicated staging DB,
-// then verifies idempotency, digest integrity, independent reads and tenant isolation.
-run("npx", [
-  "vitest", "run",
-  "--config", "vitest.recovery-workflow-staging.config.mts",
-]);
-console.log("PASS: isolated Recovery Journal staging smoke suite completed.");
+process.env.ASTON_STAGING_SMOKE_ID = `aston-staging-${randomUUID()}`;
+
+// Separate Vitest invocations create fresh workerd runtimes. The first executes
+// the real RecoveryWorkflow; the second recovers and verifies its D1 journal.
+process.env.ASTON_STAGING_SMOKE_PHASE = "write";
+run("npx", ["vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts"]);
+process.env.ASTON_STAGING_SMOKE_PHASE = "verify";
+run("npx", ["vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts"]);
+
+console.log(`PASS: RecoveryWorkflow staging journal recovered across fresh runtimes (${process.env.ASTON_STAGING_SMOKE_ID}).`);
