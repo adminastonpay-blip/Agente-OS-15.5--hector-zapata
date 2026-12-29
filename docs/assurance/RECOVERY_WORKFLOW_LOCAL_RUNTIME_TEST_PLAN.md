@@ -77,3 +77,34 @@ Until these criteria pass, report:
 - Local D1 adapter contract: PASS (existing evidence).
 - Actual RecoveryWorkflow runtime + D1: NOT YET VERIFIED.
 - Cloudflare deployed integration and production readiness: NOT VERIFIED / NO-GO.
+
+## 7. Compatibility finding from the next implementation pass (2026-12-28)
+
+The existing repository lockfile resolves Wrangler to the 4.14.x line and the project has no Vitest dependency. Installing the current Workers Vitest plugin without resolving the toolchain would be unsafe.
+
+Cloudflare's current documentation confirms:
+- The Workflow introspection APIs used here (introspectWorkflowInstance, mockStepResult, mockEvent) are available from @cloudflare/vitest-plugin 1.0.0 onward.
+- The special 1.3.0 minimum applies to introspecting Workflows declared in Wrangler exports; ASTON currently uses the existing [[workflows]] binding, so that exports-only requirement does not apply.
+- Current Workers Vitest integration runs locally in workerd/Miniflare and supports D1 and Workflows without remote connections when remote bindings are disabled.
+- The current plugin line requires Vitest 4.1+ (peer range ^4.1.0 || ^5.0.0; Vitest 5 requires plugin 1.4.0+). Plugin 1.0.0's release line was built with Wrangler 4.124.0, so the repository's locked Wrangler 4.14.x must not be assumed compatible.
+
+Sources checked:
+- https://developers.cloudflare.com/workers/testing/vitest-integration/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/configuration/
+- https://github.com/cloudflare/workers-sdk/tree/main/packages/vitest-plugin
+
+### Implementation decision
+
+Do not edit package.json or package-lock.json until a single compatible, exact-pinned tuple of Wrangler + @cloudflare/vitest-plugin + Vitest has been resolved and the resulting lockfile can be generated and checked by npm ci. Do not use npx with floating versions and do not add a CI install step that bypasses the repository lockfile.
+
+The runtime test design is now concrete:
+1. Load src/index.ts as the Worker main entrypoint in the Workers Vitest plugin.
+2. Disable remote bindings explicitly.
+3. Supply RECOVERY_JOURNAL_DB as a test-only Miniflare D1 database and apply only migrations-production/0004_recovery_workflow_journal.sql to that local database.
+4. Use the existing RECOVERY_WORKFLOW Workflow binding and introspectWorkflowInstance(env.RECOVERY_WORKFLOW, id).
+5. Mock only verify-and-consume-mission-token, edge-diagnose, and reason-hypothesis; do not mock persist-journal. Inject the typed recovery.approved event, create the real Workflow instance, wait for completion, and query the local D1 row.
+6. Assert that the journal row's tenant, mission, payload and digest match expectations, and that the workflow output is journaled: true.
+7. Add separate negative cases for failed D1 persistence and approval timeout. The latter must result in not_approved; no test may call a remediation/execution endpoint.
+
+This is a tooling compatibility gate, not a product architecture change. The implementation remains pending a reproducible lockfile and a green CI run.
