@@ -1,0 +1,19 @@
+# ASTON OS 15.5 — isolated Recovery Journal D1 validation only.
+# This file is intentionally separate from wrangler.toml.
+# Do not use this config for deploy. Replace the placeholder only after
+# the user authorizes a dedicated, non-production D1 resource.
+name = "aston-recovery-staging-validation"
+main = "src/index.ts"
+compatibility_date = "2026-12-28"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "RECOVERY_JOURNAL_DB"
+database_name = "aston-recovery-journal-staging"
+database_id = "<STAGING_D1_DATABASE_ID>"
+remote = true
+
+[[workflows]]
+name = "aston-recovery-workflow"
+binding = "RECOVERY_WORKFLOW"
+class_name = "RecoveryWorkflow"
