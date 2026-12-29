@@ -101,5 +101,9 @@ export async function readRecoveryJournalD1(
     "SELECT workflow_instance_id, tenant_id, mission_id, payload_digest, payload_json, created_at " +
     "FROM recovery_workflow_journal WHERE workflow_instance_id = ? AND tenant_id = ? LIMIT 1",
   ).bind(workflowInstanceId, tenantId).first());
+  if (!row) return null;
+  if (await sha256Hex(row.payload_json) !== row.payload_digest) {
+    throw new Error("recovery_journal_payload_digest_mismatch");
+  }
   return row;
 }
