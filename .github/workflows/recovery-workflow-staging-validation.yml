@@ -41,4 +41,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.STAGING_CLOUDFLARE_ACCOUNT_ID }}
           STAGING_D1_DATABASE_ID: ${{ vars.STAGING_D1_DATABASE_ID }}
           ALLOW_REMOTE_STAGING_SMOKE: "1"
-        run: node scripts/recovery-workflow-staging-smoke.mjs
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$STAGING_D1_DATABASE_ID"
+          sed -i "s/<STAGING_D1_DATABASE_ID>/$STAGING_D1_DATABASE_ID/" wrangler.recovery-staging.toml
+          node scripts/recovery-workflow-staging-smoke.mjs
