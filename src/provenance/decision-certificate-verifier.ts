@@ -221,10 +221,10 @@ export async function verifyDecisionCertificate(
     }
     const publicKey = await crypto.subtle.importKey(
       "spki", decodeBase64Der(key.public_key_spki_der_b64),
-      "ML-DSA-65" as AlgorithmIdentifier, false, ["verify"],
+      "ML-DSA-65" as any, false, ["verify"],
     );
     const valid = await crypto.subtle.verify(
-      "ML-DSA-65" as AlgorithmIdentifier, publicKey, signatureBytes, signingBytes,
+      "ML-DSA-65" as any, publicKey, signatureBytes, signingBytes,
     );
     return valid
       ? makeResult(decisionId, "VALID", "verified", key.status, true)
