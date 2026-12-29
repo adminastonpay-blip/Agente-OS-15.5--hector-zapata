@@ -10,7 +10,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "RECOVERY_JOURNAL_DB"
 database_name = "aston-recovery-journal-staging"
-database_id = "<STAGING_D1_DATABASE_ID>"
+database_id = "d7bdab71-d339-4aa0-9d6f-c0bcfb9ca52f"
 remote = true
 
 [[workflows]]
