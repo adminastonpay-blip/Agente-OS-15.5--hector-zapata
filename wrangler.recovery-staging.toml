@@ -11,6 +11,8 @@ compatibility_flags = ["nodejs_compat"]
 binding = "RECOVERY_JOURNAL_DB"
 database_name = "aston-recovery-journal-staging"
 database_id = "d7bdab71-d339-4aa0-9d6f-c0bcfb9ca52f"
+migrations_dir = "migrations-production"
+migrations_pattern = "migrations-production/0004_recovery_workflow_journal.sql"
 remote = true
 
 [[workflows]]
