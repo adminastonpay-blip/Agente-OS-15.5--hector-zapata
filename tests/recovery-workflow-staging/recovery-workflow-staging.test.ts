@@ -51,7 +51,7 @@ async function configureWorkflow() {
     await m.disableRetryDelays();
     await m.mockStepResult(
       { name: "verify-and-consume-mission-token" },
-      { tenantId: "tenant-A", sub: "staging-smoke-agent" },
+      { tenantId: "tenant-a-resilience", sub: "staging-smoke-agent" },
     );
     await m.mockStepResult(
       { name: "edge-diagnose" },
@@ -88,21 +88,21 @@ describe("RecoveryWorkflow — local workerd + dedicated remote staging D1", () 
     }
 
     // The verify phase runs in a separate Vitest invocation and new workerd runtime.
-    const row = await readRecoveryJournalD1(db, workflowId, "tenant-A");
+    const row = await readRecoveryJournalD1(db, workflowId, "tenant-a-resilience");
     expect(row).not.toBeNull();
     expect(row!.mission_id).toBe(mission.id);
     expect(row!.payload_digest).toBe(await sha256(row!.payload_json));
 
     const payload = JSON.parse(row!.payload_json);
-    expect(payload.tenant).toBe("tenant-A");
+    expect(payload.tenant).toBe("tenant-a-resilience");
     expect(payload.mission.mission_token).toBeUndefined();
     expect(payload.remediation.status).toBe("manual_action_required_automation_disabled");
-    expect(await readRecoveryJournalD1(db, workflowId, "tenant-B")).toBeNull();
+    expect(await readRecoveryJournalD1(db, workflowId, "tenant-b-resilience")).toBeNull();
 
     // Repeating the exact journal write is idempotent across process restarts.
     const repeated = await persistRecoveryJournalD1(db, {
       workflow_instance_id: workflowId,
-      tenant_id: "tenant-A",
+      tenant_id: "tenant-a-resilience",
       mission_id: mission.id,
       created_at: new Date(mission.created_at).toISOString(),
       payload,
@@ -112,7 +112,7 @@ describe("RecoveryWorkflow — local workerd + dedicated remote staging D1", () 
     await expect(
       persistRecoveryJournalD1(db, {
         workflow_instance_id: workflowId,
-        tenant_id: "tenant-A",
+        tenant_id: "tenant-a-resilience",
         mission_id: mission.id,
         created_at: new Date(mission.created_at).toISOString(),
         payload: { ...payload, tamper_probe: true },
@@ -122,16 +122,16 @@ describe("RecoveryWorkflow — local workerd + dedicated remote staging D1", () 
     if (phase === "verify") {
       await db.prepare(
         "UPDATE recovery_workflow_journal SET payload_json = ? WHERE workflow_instance_id = ?",
-      ).bind('{"tenant":"tenant-A","tampered":true}', workflowId).run();
+      ).bind('{"tenant":"tenant-a-resilience","tampered":true}', workflowId).run();
 
-      await expect(readRecoveryJournalD1(db, workflowId, "tenant-A"))
+      await expect(readRecoveryJournalD1(db, workflowId, "tenant-a-resilience"))
         .rejects.toThrow("recovery_journal_payload_digest_mismatch");
 
       // Restore the original evidence row so the smoke test leaves no corrupted data.
       await db.prepare(
         "UPDATE recovery_workflow_journal SET payload_json = ? WHERE workflow_instance_id = ?",
       ).bind(row!.payload_json, workflowId).run();
-      expect(await readRecoveryJournalD1(db, workflowId, "tenant-A")).not.toBeNull();
+      expect(await readRecoveryJournalD1(db, workflowId, "tenant-a-resilience")).not.toBeNull();
     }
   });
 });
