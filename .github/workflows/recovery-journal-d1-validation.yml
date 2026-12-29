@@ -60,3 +60,39 @@ jobs:
         run: npm run test:rag-isolation
       - name: AUPC issuance and independent verifier tests
         run: npm run test:proof
+
+  crypto-supply-observability:
+    name: Cryptographic trust, provenance and observability regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Post-quantum fail-closed tests
+        run: npm run test:crypto-pq-fail-closed
+      - name: KMS ML-DSA signer adapter contract tests
+        run: npm run test:aws-kms-ml-dsa65-adapter
+      - name: ML-DSA public key and registry tests
+        run: npm run test:ml-dsa65-public-key-contract && npm run test:ml-dsa65-key-registry
+      - name: Sovereign issuer identity and gateway tests
+        run: npm run test:issuer-identity && npm run test:issuer-gateway
+      - name: Provenance characterization and consumer tests
+        run: npm run test:provenance-characterization && npm run test:provenance-consumers
+      - name: Trust manifest and offline package tests
+        run: npm run test:trust-manifest && npm run test:offline-package
+      - name: Decision certificate verification and durable issuance tests
+        run: npm run test:decision-certificate-verifier && npm run test:decision-certificate-durable
+      - name: Isolated post-quantum lab tests
+        run: npm run test:quantum-lab
+      - name: Observability regression tests
+        run: npm run test:observability
+      - name: Scheduled event fail-safe tests
+        run: npm run test:scheduled-event
+      - name: Credential metadata audit tests
+        run: npm run test:credential-metadata-audit
