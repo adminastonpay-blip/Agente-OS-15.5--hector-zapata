@@ -86,3 +86,71 @@ test("migration is additive and includes tenant-scoped indexes", () => {
   assert.match(sql, /idx_recovery_journal_tenant_mission/);
   assert.doesNotMatch(sql, /DROP TABLE|ALTER TABLE .* DROP/i);
 });
+
+
+test("database insert failure is propagated and never reported as persisted", async () => {
+  const db = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async run() { return { success: false, meta: { changes: 0 } }; },
+      };
+    },
+  } as any;
+  await assert.rejects(persistRecoveryJournal(db, "workflow-fail", record),
+    /recovery_journal_d1_insert_failed/);
+});
+
+test("missing read-after-write result fails closed", async () => {
+  const db = {
+    prepare(sql: string) {
+      return {
+        bind() { return this; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+        async first<T>() { return null as T | null; },
+      };
+    },
+  } as any;
+  await assert.rejects(persistRecoveryJournal(db, "workflow-no-readback", record),
+    /recovery_journal_d1_read_after_write_failed/);
+});
+
+test("D1 transport and SQL exceptions propagate without success", async () => {
+  const db = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async run() { throw new Error("synthetic_d1_transport_failure"); },
+      };
+    },
+  } as any;
+  await assert.rejects(persistRecoveryJournal(db, "workflow-transport-fail", record),
+    /synthetic_d1_transport_failure/);
+});
+
+test("canonical digest is stable when nested object key order changes", async () => {
+  const db = makeD1();
+  try {
+    const reordered = {
+      ...record,
+      diagnostic: { latency_ms: 20, status: 503, reachable: false },
+      hypothesis: { action: "none", confidence: 0.8, text: "upstream unavailable" },
+    };
+    const first = await persistRecoveryJournal(db, "workflow-canonical", record);
+    const second = await persistRecoveryJournal(db, "workflow-canonical", reordered);
+    assert.equal(second.idempotent, true);
+    assert.equal(second.recordSha256, first.recordSha256);
+  } finally { db.close(); }
+});
+
+test("invalid workflow and tenant identity inputs fail before any D1 query", async () => {
+  let prepared = false;
+  const db = {
+    prepare() { prepared = true; throw new Error("unexpected_d1_query"); },
+  } as any;
+  await assert.rejects(persistRecoveryJournal(db, " ", record),
+    /recovery_journal_workflow_id_invalid/);
+  await assert.rejects(persistRecoveryJournal(db, "workflow-invalid-tenant",
+    { ...record, tenantId: " " }), /recovery_journal_identity_or_timestamp_invalid/);
+  assert.equal(prepared, false);
+});
