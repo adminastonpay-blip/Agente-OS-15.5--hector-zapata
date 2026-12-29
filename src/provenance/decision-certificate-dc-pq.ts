@@ -67,7 +67,7 @@ export async function issueDcPqDecisionCertificate(
   if (generated.algorithm !== "ML-DSA-65" || !generated.signingKeys?.privateKey || !generated.signingKeys?.publicKey) {
     throw new Error("dc_pq_key_generation_failed");
   }
-  const publicDer = new Uint8Array(await crypto.subtle.exportKey("spki", generated.signingKeys.publicKey));
+  const publicDer = new Uint8Array(await crypto.subtle.exportKey("spki" as any, generated.signingKeys.publicKey));
   const unsigned: Omit<DcPqDecisionCertificate, "signature"> = {
     ...fields,
     certificate_version: "2.0",
