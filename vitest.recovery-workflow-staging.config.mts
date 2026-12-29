@@ -6,11 +6,15 @@ import { defineConfig } from "vitest/config";
 // connects to Cloudflare. No Worker is deployed by this test harness.
 export default defineConfig({
   plugins: [
-    cloudflareTest({
+    cloudflareTest(async () => ({
       wrangler: {
         configPath: "./wrangler.recovery-staging.toml",
       },
       miniflare: {
+        bindings: {
+          ASTON_STAGING_SMOKE_ID: process.env.ASTON_STAGING_SMOKE_ID ?? "",
+          ASTON_STAGING_SMOKE_PHASE: process.env.ASTON_STAGING_SMOKE_PHASE ?? "write",
+        },
         workflows: {
           RECOVERY_WORKFLOW: {
             name: "aston-recovery-workflow",
@@ -18,7 +22,7 @@ export default defineConfig({
           },
         },
       },
-    }),
+    })),
   ],
   test: {
     include: ["tests/recovery-workflow-staging/**/*.test.ts"],
