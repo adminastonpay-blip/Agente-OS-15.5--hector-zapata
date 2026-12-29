@@ -100,8 +100,11 @@ jobs:
       - name: Q0.5.2.2 authenticated issuer lifecycle gateway tests
         run: npm run test:issuer-gateway
 
-      - name: Isolated post-quantum cryptography laboratory (local workerd only)
+      - name: Isolated PQC lab and DC-PQ DecisionCertificate end-to-end (local workerd only)
         run: npm run test:quantum-lab
+
+      - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
+        run: npm run test:recovery-journal-d1-integration
 
       - name: AI Control Gate red-team tests
         run: npm run test:control-gate

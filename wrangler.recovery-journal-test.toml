@@ -1,0 +1,11 @@
+name = "aston-recovery-journal-d1-local-test"
+main = "tests/recovery-journal/worker.ts"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[d1_databases]]
+binding = "RECOVERY_JOURNAL_DB"
+database_name = "aston-recovery-journal-d1-local-test"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "tests/recovery-journal/migrations"

@@ -4,6 +4,8 @@
  * It exposes one deterministic self-test route and performs no persistence,
  * authorization, production writes, or external network calls.
  */
+import { runDcPqDecisionCertificateE2E } from "./dc-pq-e2e";
+
 type ModernSubtle = SubtleCrypto & {
   encapsulateBits(algorithm: string, publicKey: CryptoKey): Promise<{ sharedKey: ArrayBuffer; ciphertext: ArrayBuffer }>;
   decapsulateBits(algorithm: string, privateKey: CryptoKey, ciphertext: ArrayBuffer): Promise<ArrayBuffer>;
@@ -75,6 +77,14 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "ASTON-PQC-LAB", scope: "isolated-local-test-only" });
+    }
+    if (request.method === "POST" && url.pathname === "/decision-certificate/dc-pq-e2e") {
+      try {
+        const result = await runDcPqDecisionCertificateE2E();
+        return json(result, result.ok ? 200 : 500);
+      } catch (error) {
+        return json({ ok: false, scope: "isolated-local-workerd-only", error: error instanceof Error ? error.message : "unknown_error" }, 503);
+      }
     }
     if (request.method !== "POST" || url.pathname !== "/self-test") {
       return json({ error: "NOT_FOUND" }, 404);

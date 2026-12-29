@@ -32,7 +32,10 @@ test("Recovery remains a separately authenticated Workflow, not a generic queue 
   assert.match(recovery, /MissionTokenVerifier\.fromBase64UrlPublicKey/);
   assert.match(recovery, /hashRecoveryMission/);
   assert.match(recovery, /consumeMissionToken/);
-  assert.match(recovery, /JOURNAL binding required/);
+  assert.match(recovery, /persistRecoveryJournalD1/);
+  assert.match(recovery, /RECOVERY_JOURNAL_DB/);
+  assert.match(recovery, /r2-compatibility-fallback/);
+  assert.match(recovery, /recovery_journal_d1_or_r2_binding_required/);
   assert.match(recovery, /manual_action_required_automation_disabled/);
   assert.match(legacyMissionConsumer, /\/assign-mission/);
   assert.doesNotMatch(supervisor, /\/assign-mission/);

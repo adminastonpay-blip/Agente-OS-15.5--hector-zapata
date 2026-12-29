@@ -24,6 +24,8 @@ export interface Env {
 
   // Optional platform resources
   DB?: D1Database;
+  /** Dedicated D1 Recovery Journal; never implicitly aliases the production DB binding. */
+  RECOVERY_JOURNAL_DB?: D1Database;
   /** Optional Analytics Engine sink for privacy-safe request spans and metrics. */
   OBSERVABILITY?: AnalyticsEngineDataset;
   VECTORIZE?: VectorizeIndex;

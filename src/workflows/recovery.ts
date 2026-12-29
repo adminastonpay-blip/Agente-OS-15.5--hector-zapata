@@ -5,6 +5,7 @@ import { probeRecoveryOrigin } from "../security/recovery-guard";
 import { MissionTokenVerifier, hashRecoveryMission } from "../core/mission-token";
 import { ControlGate } from "../core/control-gate";
 import { ModelRunner } from "../core/model-runner";
+import { persistRecoveryJournalD1 } from "../core/recovery-journal-d1";
 
 export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
   async run(event: WorkflowEvent<MissionParams>, step: WorkflowStep) {
@@ -12,6 +13,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     if (!m || typeof m.id !== "string" || !m.id ||
         typeof m.origin !== "string" || typeof m.pool_id !== "string" ||
         !m.pool_id.trim() || !Number.isSafeInteger(m.error_code) ||
+        !Number.isSafeInteger(m.created_at) || m.created_at <= 0 ||
         !["low", "medium", "high", "critical"].includes(m.severity) ||
         typeof m.mission_token !== "string" || !m.mission_token) {
       throw new Error("invalid_recovery_mission_payload");
@@ -21,7 +23,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     // The durable step stores its result so Workflow retries do not re-consume a token
     // after this step has completed.
     const missionClaims = await (step.do as any)("verify-and-consume-mission-token", {
-      retries: { limit: 0 },
+      retries: { limit: 0, delay: "1 second" },
       timeout: "15 seconds",
     }, async () => {
       if (!this.env.MISSION_TOKEN_PUBLIC_KEY) throw new Error("mission_token_public_key_missing");
@@ -57,7 +59,7 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     };
 
     const hypothesis = await (step.do as any)("reason-hypothesis", {
-      retries: { limit: 0 },
+      retries: { limit: 0, delay: "1 second" },
       timeout: "30 seconds",
     }, async () => {
       if (!this.env.PII_HMAC_SECRET) throw new Error("pii_masking_secret_missing");
@@ -107,22 +109,37 @@ export class RecoveryWorkflow extends WorkflowEntrypoint<Env, MissionParams> {
     await (step.do as any)("persist-journal", {
       retries: { limit: 1, delay: "1 second" },
     }, async () => {
-      if (!this.env.JOURNAL) throw new Error("R2 JOURNAL binding required");
       const { mission_token: _discardedToken, created_by: _untrustedCreator, ...safeMission } = m;
-      await this.env.JOURNAL.put(
-        `workflows/${event.instanceId}/result.json`,
-        JSON.stringify({
-          mission: safeMission,
-          authorized_subject: missionClaims.sub,
-          tenant: missionClaims.tenantId,
-          diag,
-          hypothesis,
-          approval,
-          remediation: { status: remediationStatus },
-          ts: Date.now(),
-        })
-      );
-      return { persisted: true };
+      const journalPayload = {
+        mission: safeMission,
+        authorized_subject: missionClaims.sub,
+        tenant: missionClaims.tenantId,
+        diag,
+        hypothesis,
+        approval,
+        remediation: { status: remediationStatus },
+      };
+
+      // Dedicated D1 is primary when explicitly bound in an isolated environment.
+      // Existing R2 JOURNAL remains a compatibility fallback during controlled migration.
+      if (this.env.RECOVERY_JOURNAL_DB) {
+        await persistRecoveryJournalD1(this.env.RECOVERY_JOURNAL_DB, {
+          workflow_instance_id: event.instanceId,
+          tenant_id: missionClaims.tenantId,
+          mission_id: m.id,
+          created_at: new Date(m.created_at).toISOString(),
+          payload: journalPayload,
+        });
+        return { persisted: true, backend: "d1" };
+      }
+      if (this.env.JOURNAL) {
+        await this.env.JOURNAL.put(
+          `workflows/${event.instanceId}/result.json`,
+          JSON.stringify({ ...journalPayload, ts: m.created_at }),
+        );
+        return { persisted: true, backend: "r2-compatibility-fallback" };
+      }
+      throw new Error("recovery_journal_d1_or_r2_binding_required");
     });
 
     return { remediation_status: remediationStatus, journaled: true };

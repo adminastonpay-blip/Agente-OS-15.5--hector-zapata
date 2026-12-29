@@ -76,3 +76,20 @@ test("isolated workerd supports strict ML-DSA-65 and ML-KEM-768 proof without fa
   assert.equal(result.classicalFallbackUsed, false);
   assert.equal(result.scope, "isolated-local-test-only");
 });
+
+
+test("DC-PQ DecisionCertificate E2E: key issue → ML-DSA-65 signature → JSON transport → independent verification", async () => {
+  const response = await fetch(baseUrl + "/decision-certificate/dc-pq-e2e", { method: "POST" });
+  const result = await response.json() as {
+    ok: boolean;
+    checks: Record<string, boolean>;
+    verifierReasons: Record<string, string>;
+    scope: string;
+  };
+  assert.equal(response.status, 200, JSON.stringify(result));
+  assert.equal(result.ok, true);
+  assert.equal(result.scope, "isolated-local-workerd-only");
+  for (const [name, passed] of Object.entries(result.checks)) {
+    assert.equal(passed, true, `DC-PQ E2E check failed: ${name}; reasons=${JSON.stringify(result.verifierReasons)}`);
+  }
+});
