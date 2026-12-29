@@ -5,6 +5,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ["v*", "release-*"]
+  release:
+    types: [published]
   schedule:
     - cron: "37 5 * * 1"
   workflow_dispatch:
@@ -74,7 +77,7 @@ jobs:
   slsa-provenance:
     name: Signed SLSA provenance for SBOM and Worker bundle evidence
     needs: [dependency-and-sbom]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) || github.event_name == 'release' }}
     permissions:
       id-token: write
       actions: read
@@ -92,13 +95,26 @@ jobs:
   verify-slsa-provenance:
     name: Independent SLSA provenance verification
     needs: [dependency-and-sbom, slsa-provenance]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) || github.event_name == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       actions: read
       contents: read
     steps:
+      - name: Checkout source metadata for release ancestry validation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Require release commit to be reachable from main
+        if: ${{ github.ref_type == 'tag' || github.event_name == 'release' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
       - name: Download exact build evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,7 +141,6 @@ jobs:
             evidence/aston-worker-bundle/index.js.map
             evidence/aston-worker-bundle.sha256
           expected-source: github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata
-          expected-branch: main
           trusted-builders: |
             https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/.github/workflows/supply-chain-assurance.yml
           signer: |
