@@ -5,18 +5,18 @@ const db = env.RECOVERY_JOURNAL_DB;
 const workflow = env.RECOVERY_WORKFLOW;
 const activeIntrospectors: Array<{ dispose(): Promise<void> }> = [];
 
-const CREATE_SCHEMA = `
-CREATE TABLE IF NOT EXISTS recovery_workflow_journal (
-  workflow_instance_id TEXT PRIMARY KEY NOT NULL,
-  tenant_id TEXT NOT NULL,
-  mission_id TEXT NOT NULL,
-  payload_digest TEXT NOT NULL CHECK (length(payload_digest) = 64),
-  payload_json TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_recovery_workflow_journal_tenant_created
-  ON recovery_workflow_journal (tenant_id, created_at DESC);
-`;
+const CREATE_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS recovery_workflow_journal (
+    workflow_instance_id TEXT PRIMARY KEY NOT NULL,
+    tenant_id TEXT NOT NULL,
+    mission_id TEXT NOT NULL,
+    payload_digest TEXT NOT NULL CHECK (length(payload_digest) = 64),
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_recovery_workflow_journal_tenant_created
+    ON recovery_workflow_journal (tenant_id, created_at DESC)`,
+];
 
 const mission = (id: string) => ({
   id,
@@ -59,7 +59,9 @@ async function configureWorkflow(instanceId: string, approval: boolean | "timeou
 }
 
 beforeEach(async () => {
-  await db.exec(CREATE_SCHEMA);
+  for (const statement of CREATE_SCHEMA) {
+    await db.prepare(statement).run();
+  }
 });
 
 afterEach(async () => {
