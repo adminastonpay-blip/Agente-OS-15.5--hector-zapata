@@ -1,0 +1,39 @@
+name: ASTON Stage 1 — Human approval separation evidence
+
+on:
+  push:
+    branches:
+      - test/stage1-human-approval-ci-20261229
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-stage1-human-approval-evidence
+  cancel-in-progress: false
+
+jobs:
+  human-approval-regressions:
+    name: Human approval separation regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825085f5e7e1a65d6f4a3b2
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: TypeScript validation
+        run: npm run check
+      - name: SafetyInterlock rejects requester self-approval
+        run: node --experimental-loader ./tests/ts-loader.mjs --test tests/safety-interlock-direct.test.mts
+      - name: Defense route rejects requester self-approval
+        run: node --experimental-loader ./tests/ts-loader.mjs --test tests/defense-approval-attribution.test.mts
+      - name: Governed plan tenant and self-approval protections
+        run: node --experimental-loader ./tests/ts-loader.mjs --test tests/agent-plan-tenant-isolation.test.mts tests/governed-human-approval.test.mts
+      - name: Governed approval concurrency regression
+        run: npm run test:governed-approval-concurrency
