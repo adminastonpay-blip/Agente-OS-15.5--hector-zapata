@@ -141,7 +141,9 @@ export async function verifyDecisionCertificate(
   }
   const expectedAlgorithm = profile === "DC-PQ" ? "ML-DSA-65" : "Ed25519";
   if (certificate.sig_alg !== expectedAlgorithm) {
-    return makeResult(decisionId, "INVALID", "profile_algorithm_mismatch");
+    return profile === "DC-PQ"
+      ? makeResult(decisionId, "INVALID", "profile_algorithm_mismatch")
+      : makeResult(decisionId, "INDETERMINATE", "unsupported_signature_algorithm");
   }
   if ((profile === "DC-1" && certificate.certificate_version !== "1.0") ||
       (profile === "DC-PQ" && certificate.certificate_version !== "2.0")) {
