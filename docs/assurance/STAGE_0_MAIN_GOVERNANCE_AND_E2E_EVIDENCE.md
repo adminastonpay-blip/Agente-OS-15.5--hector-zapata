@@ -166,3 +166,41 @@ Fecha: 2026-12-29. Evidencia GitHub Actions:
 | RecoveryWorkflow real desplegado con D1 | OPEN |
 | Aprobación independiente obligatoria en ruleset | OPEN |
 | Preparación de producción | NO-GO |
+
+---
+
+## Revalidación posterior — PR #391 y controles vigentes
+
+Fecha de consulta: 2026-12-29. Esta sección supersede cualquier estado anterior de CI que figure como “pendiente” en las secciones históricas.
+
+### Integridad de rama y PR
+- PR #391 permanece `open`, `draft=true`, `merged=false`.
+- Head: `7d64cab7785524a88ade1817231c2f10cd8e70d7`.
+- Base/main: `3ccae5437d3434209c2cfd222d5daa7b7d8e20d8`; coincide con el SHA de `main` observado en esta revalidación.
+- No se modificó `main`, no se fusionó la PR, no hubo despliegues, cambios de bindings/secrets ni migraciones D1 productivas.
+
+### CI de la revisión actual
+- Cloudflare CI #1434, run ID `52427870772`: `completed / success`.
+- Job `Typecheck and Wrangler dry run`: SUCCESS.
+- Pruebas DC-PQ ML-DSA-65 E2E en workerd local: SUCCESS.
+- Recovery Journal D1, persistencia/reinicio/idempotencia/aislamiento en D1 local: SUCCESS.
+- Cinco jobs Miniflare de AUPC, SAFETY, Sovereign Key Registry e Issuer Identity: SUCCESS.
+- Checks requeridos visibles en el commit: `cloudflare CI`, `Execute RAG isolation red-team tests`, `Deterministic anomaly evaluator tests` y `Dependency audit, SPDX SBOM, and Worker bundle`: SUCCESS.
+- Verificación SLSA firmada e independiente: SKIPPED en este run; no contabilizar como PASS ni como SLSA L3.
+
+### Ruleset de main — lectura actual
+- Ruleset `Protect-stage0-gate`, ID `30753197`: `active`, aplicado a `refs/heads/main`.
+- Reglas: bloqueo de deletion y non-fast-forward, PR obligatorio, resolución de conversaciones, CODEOWNERS review y checks requeridos.
+- Bypass actors: ninguno; la conexión consultada informa `current_user_can_bypass=never`.
+- Brecha persistente: `required_approving_review_count=0` y `require_last_push_approval=false`. No existe aprobación independiente obligatoria. La lista de reviews de PR #391 está vacía en esta consulta.
+
+### Dictamen de esta ronda
+- Evidencia local de DC-PQ y D1: PASS.
+- CI requerido visible: PASS.
+- Revisión independiente: OPEN.
+- KMS/HSM de producción, timestamp externo confiable y registro productivo de claves: OPEN.
+- Recovery Workflow runtime real enlazado a D1 en staging: OPEN.
+- SLSA firmado/independientemente verificado: SKIPPED en el run actual; L3 no acreditado.
+- Producción: NO-GO.
+
+Esta revalidación no aumenta el porcentaje de preparación operativa: CI verde local no demuestra runtime desplegado ni custodia criptográfica productiva.
