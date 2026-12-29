@@ -61,8 +61,10 @@
     "test:recovery-journal-d1-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/recovery-journal-d1.integration.test.mts"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^5.8.2",
+    "vitest": "4.1.0",
     "wrangler": "^4.14.0"
   },
   "license": "UNLICENSED"
