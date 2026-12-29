@@ -122,3 +122,11 @@ Use separate measures: engineering implementation, verification, operational rea
 4. Live KMS/HSM, production telemetry freshness, SLSA L3, and production rollback remain unproven or incomplete based on the last audit.
 
 **Status:** plan created; execution evidence is pending.
+
+## Execution update — 2026-12-29
+- Recovery D1 local SQLite contract workflow: SUCCESS, run [52413752043](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52413752043).
+- The workflow passed `npm run test:recovery-journal-d1` and `npm run check` on Node.js 22.
+- This does not establish live Cloudflare D1 integration.
+- Cloudflare D1 inventory did not contain `aston-d1-rehearsal`. The existing `aston-d1-restore-drill-20261215` contains 42 tables and is not treated as disposable; no migration was applied.
+- GitHub rulesets inventory returned an empty list. The branch-protection endpoint for `main` returned 403 to the connected integration, so fresh protection state could not be confirmed in this pass; the prior audit recorded `main` as unprotected.
+- No PR was created, no merge was attempted, and no production resource was modified.
