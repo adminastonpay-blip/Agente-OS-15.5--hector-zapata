@@ -3,9 +3,10 @@
 ## Scope and safety boundary
 
 This runbook validates the dedicated `RECOVERY_JOURNAL_DB` binding against a
-separate Cloudflare D1 database. It does **not** create a staging Worker, deploy
-a Worker, modify `main`, touch production D1 (`sos-db`), use R2, or execute
-mission remediation. The production `wrangler.toml` is not loaded.
+separate Cloudflare D1 database. The Worker and RecoveryWorkflow execute locally
+in workerd; only the D1 binding is remote. It does **not** create a staging
+Worker, deploy a Worker, modify `main`, touch production D1 (`sos-db`), use
+R2, or execute mission remediation. The production `wrangler.toml` is not loaded.
 
 The migration is additive:
 `migrations-production/0004_recovery_workflow_journal.sql`.
@@ -20,15 +21,17 @@ before anyone applies it.
 - `wrangler.recovery-staging.toml`: isolated Worker metadata and one D1
   binding, `RECOVERY_JOURNAL_DB`; the database ID is a placeholder.
 - `vitest.recovery-workflow-staging.config.mts`: Workers Vitest integration
-  configured to use the isolated Wrangler config and remote D1 binding.
-- `tests/recovery-workflow-staging/recovery-workflow-staging.test.ts`: writes,
-  idempotency collision, fresh read/recovery, SHA-256 verification, tamper
-  rejection, and tenant-A/tenant-B isolation.
-- `scripts/recovery-workflow-staging-smoke.mjs`: read-only schema preflight
-  followed by the staging integration suite. It never applies migrations.
+  configured with this isolated Wrangler config; the Worker and Workflow are
+  local, while only D1 is remote.
+- `tests/recovery-workflow-staging/recovery-workflow-staging.test.ts`: executes
+  the real RecoveryWorkflow with controlled test-step fixtures, then verifies
+  the persisted journal, idempotency, SHA-256 integrity, tamper rejection, and
+  tenant-A/tenant-B isolation in a fresh workerd process.
+- `scripts/recovery-workflow-staging-smoke.mjs`: read-only schema preflight,
+  then two separate Vitest invocations (write and fresh-runtime recovery). It
+  never applies migrations or deploys a Worker.
 
-The remote binding is deliberately explicit in the staging-only config. Do not
-use that config for a general `wrangler dev` session or deployment.
+Do not use the staging config for a general `wrangler dev` session or deployment.
 
 ## Provisioning checklist — requires separate approval
 
@@ -78,12 +81,16 @@ node scripts/recovery-workflow-staging-smoke.mjs
 The script:
 1. Checks the explicit authorization guard and confirms the configured D1 ID.
 2. Runs a read-only `sqlite_master` preflight against the dedicated staging D1.
-3. Runs the Vitest integration suite against `RECOVERY_JOURNAL_DB`.
+3. Executes the real RecoveryWorkflow in local workerd using the remote D1 binding.
+4. Starts a second Vitest/workerd runtime and verifies the durable journal can be
+   recovered, idempotently re-read, and checked for tenant isolation and SHA-256
+   integrity.
 
 The test writes uniquely named smoke records. It verifies a repeated identical
 write returns the original row; a conflicting payload fails closed; a fresh
-read retrieves the durable row; SHA-256 matches the stored canonical payload;
-tampering is detected; and tenant B cannot read tenant A's record.
+runtime retrieves the durable row; SHA-256 matches the stored canonical payload;
+tampering is detected and the original evidence row is restored; and tenant B
+cannot read tenant A's record.
 
 ## GitHub Actions
 
