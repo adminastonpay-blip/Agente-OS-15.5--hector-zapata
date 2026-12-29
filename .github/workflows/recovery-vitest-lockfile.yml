@@ -59,3 +59,5 @@ jobs:
             package-lock.json
           if-no-files-found: error
           retention-days: 7
+
+# Re-run lockfile persistence on the isolated PR branch.
