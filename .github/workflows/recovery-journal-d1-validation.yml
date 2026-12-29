@@ -30,3 +30,33 @@ jobs:
         run: npm run test:recovery-journal-d1
       - name: TypeScript integration check
         run: npm run check
+
+  security-regression:
+    name: Identity, Recovery and tenant isolation regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Security and authorization regression suite
+        run: npm run test:security
+      - name: Mission token and anti-replay tests
+        run: npm run test:mission-token
+      - name: Token issuer fail-closed tests
+        run: npm run test:token-issuer
+      - name: Recovery action gate tests
+        run: npm run test:recovery-gate
+      - name: Recovery end-to-end security chain tests
+        run: npm run test:recovery-e2e
+      - name: Queue acknowledgement and retry contract tests
+        run: npm run test:queue-consumer
+      - name: RAG tenant isolation tests
+        run: npm run test:rag-isolation
+      - name: AUPC issuance and independent verifier tests
+        run: npm run test:proof
