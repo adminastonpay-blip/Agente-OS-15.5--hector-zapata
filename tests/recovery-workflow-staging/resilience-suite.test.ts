@@ -5,6 +5,7 @@ import {
   readRecoveryJournalD1,
 } from "../../src/core/recovery-journal-d1";
 import { sha256Hex } from "../../src/provenance/hash";
+import { persistRecoveryJournal } from "../../src/core/recovery-journal-routing";
 
 const db = env.RECOVERY_JOURNAL_DB;
 const bindings = env as unknown as Record<string, string>;
@@ -134,18 +135,32 @@ describe("ASTON RecoveryWorkflow operational resilience — isolated remote D1",
     console.log("PASS SHA-256: persisted canonical payload digest matches; tampered payload rejected and original row restored");
 
     let prepareCalls = 0;
+    let r2PutCalls = 0;
     const unavailableD1 = {
       prepare() {
         prepareCalls += 1;
         throw new Error("simulated_d1_unavailable");
       },
     } as unknown as D1Database;
-    await expect(persistRecoveryJournalD1(unavailableD1, record("fail-closed", tenantA, "must-not-persist")))
-      .rejects.toThrow("simulated_d1_unavailable");
+    const failingEnv = {
+      RECOVERY_JOURNAL_DB: unavailableD1,
+      JOURNAL: {
+        async put() {
+          r2PutCalls += 1;
+          return {} as R2Object;
+        },
+      },
+    };
+    const failedRecord = record("fail-closed", tenantA, "must-not-persist");
+    await expect(persistRecoveryJournal(failingEnv, {
+      ...failedRecord,
+      compatibility_payload: failedRecord.payload,
+    })).rejects.toThrow("simulated_d1_unavailable");
     expect(prepareCalls).toBe(1);
-    // The D1 persistence function has no memory/R2 fallback parameter or catch path;
-    // a D1 exception propagates to RecoveryWorkflow's durable step and cannot be reported as persisted.
-    console.log("PASS fail-closed: simulated D1 outage propagated; no success result or persistence fallback was invoked");
+    expect(r2PutCalls).toBe(0);
+    // The same routing function used by RecoveryWorkflow receives both bindings:
+    // a present-but-failing D1 is authoritative and must not call R2.
+    console.log("PASS fail-closed: injected D1 outage propagated; R2 fallback calls=0; no false persisted result");
 
     const finalCount = await countPrefix();
     expect(finalCount).toBe(5);
