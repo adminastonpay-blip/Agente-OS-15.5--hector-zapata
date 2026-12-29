@@ -154,3 +154,19 @@ test("invalid workflow and tenant identity inputs fail before any D1 query", asy
     { ...record, tenantId: " " }), /recovery_journal_identity_or_timestamp_invalid/);
   assert.equal(prepared, false);
 });
+
+
+test("RecoveryWorkflow wires the journal to the authenticated tenant and Workflow instance", () => {
+  const source = readFileSync(new URL("../src/workflows/recovery.ts", import.meta.url), "utf8");
+  assert.match(source, /persistRecoveryJournal\(this\.env\.DB,\s*event\.instanceId/);
+  assert.match(source, /tenantId:\s*missionClaims\.tenantId/);
+  assert.match(source, /authorizedSubject:\s*missionClaims\.sub/);
+  assert.match(source, /missionId:\s*missionClaims\.missionId/);
+  assert.match(source, /remediationStatus/);
+  assert.doesNotMatch(source, /this\.env\.JOURNAL/);
+
+  const approvalIndex = source.indexOf('"await-operator-approval"');
+  const persistIndex = source.indexOf('"persist-journal"');
+  assert.ok(approvalIndex >= 0 && persistIndex > approvalIndex,
+    "journal persistence must remain after the operator approval decision");
+});
