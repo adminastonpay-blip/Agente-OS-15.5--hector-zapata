@@ -82,3 +82,60 @@ El rehearsal D1 y el adaptador D1 documentados en una rama de trabajo separada n
 - `npm run test:proof`
 
 No se informa PASS/FAIL de esos comandos porque no se ejecutaron en un runner de CI ni en un checkout local de esta rama. Los checks deben dispararse en GitHub Actions y revisarse por job antes de considerarlos evidencia.
+
+
+---
+
+## Actualización de evidencia — ruleset, DC-PQ y Recovery Journal D1
+
+Fecha: 2026-12-29. Esta actualización pertenece a `chore/stage0-main-governance-and-pqc-e2e`; no despliega recursos ni modifica bindings productivos.
+
+### 1. Gobierno de main — ruleset verificado
+
+Consulta de solo lectura a GitHub:
+- Ruleset ID: `30753197`, nombre `Protect-stage0-gate`.
+- `enforcement=active`; condición: `refs/heads/main`.
+- Reglas activas: `deletion`, `non_fast_forward`, `pull_request` y `required_status_checks`.
+- PR: resolución obligatoria de conversaciones, CODEOWNERS review, stale reviews descartadas y rama actualizada contra base.
+- Checks requeridos registrados exactamente: `cloudflare CI`, `Execute RAG isolation red-team tests`, `Deterministic anomaly evaluator tests`, `Dependency audit, SPDX SBOM, and Worker bundle`.
+- `strict_required_status_checks_policy=true`; `bypass_actors=[]`; `current_user_can_bypass=never`.
+
+**Brecha de gobernanza restante:** el ruleset declara `required_approving_review_count=0` y `require_last_push_approval=false`. CODEOWNERS review está activado, pero no equivale a exigir una aprobación independiente. Por ello 0A pasa de BLOCKED a PARTIAL; para cerrarlo completamente, el administrador debe exigir al menos una aprobación no autorreferente (si ésa es la política deseada) y mantener la revisión del último push según el modelo de amenaza.
+
+Nota: la rama `main` ahora está en `3ccae5437d3434209c2cfd222d5daa7b7d8e20d8`. La PR #390 aparece fusionada por la cuenta administradora; no fue fusionada por esta ejecución. Los nuevos cambios continúan en esta rama y deben revisarse en una PR Draft separada.
+
+### 2. DC-PQ — implementación y alcance
+
+Archivos:
+- `src/provenance/decision-certificate-verifier.ts`: conserva DC-1/Ed25519 y agrega DC-PQ/ML-DSA-65. La pareja perfil/algoritmo debe coincidir; DC-PQ + Ed25519 se rechaza como `profile_algorithm_mismatch`. DC-PQ exige versión 2.0, firma ML-DSA-65 de 3309 bytes y clave pública DER-SPKI ML-DSA-65. Se conserva la verificación de tenant, timestamp independiente y vigencia/revocación de clave.
+- `src/provenance/decision-certificate-dc-pq.ts`: emisión aislada con generación ML-DSA-65 mediante `src/crypto/pq.ts`, firma con separación de dominio `ASTON:DecisionCertificate:DC-PQ\u0000` y exportación pública SPKI.
+- `tests/quantum-lab/dc-pq-e2e.ts`, `tests/quantum-lab/worker.ts`, `tests/quantum-lab/integration.test.mts`: emisión, firma, serialización JSON, verificación independiente y vectores negativos (payload alterado, firma alterada, clave expirada y downgrade a Ed25519).
+- El workflow Cloudflare CI ejecuta `npm run test:quantum-lab`, ahora incluyendo DC-PQ E2E.
+
+**Límite crítico:** la emisión E2E usa claves ML-DSA-65 efímeras en workerd local; no es un signer de producción. No está conectada a KMS/HSM, al registro soberano de claves productivo ni a una fuente externa real de timestamp. DC-1/Ed25519 sigue disponible por compatibilidad y no se etiqueta como poscuántico.
+
+### 3. RecoveryWorkflow — D1 y aislamiento
+
+Archivos:
+- `src/core/recovery-journal-d1.ts`: persistencia D1 insert-once por Workflow instance ID, digest SHA-256 de JSON canónico, conflicto ante tenant o contenido divergente, y lectura siempre filtrada por tenant.
+- `src/workflows/recovery.ts`: usa `RECOVERY_JOURNAL_DB` cuando el binding dedicado está presente; R2 `JOURNAL` permanece como fallback de compatibilidad únicamente cuando D1 no está enlazado. Un error de D1 no cae silenciosamente a R2: falla cerrado.
+- `src/types.ts`: binding opcional `RECOVERY_JOURNAL_DB`.
+- `migrations-production/0004_recovery_workflow_journal.sql`: migración aditiva, no aplicada a producción ni incorporada al runner productivo.
+- `wrangler.recovery-journal-test.toml`, `tests/recovery-journal/**`, `tests/recovery-journal-d1.integration.test.mts`: harness de Worker local con D1 local persistido entre reinicios. El test cubre escritura, retry idéntico, conflicto de contenido, reinicio del proceso, recuperación, lectura tenant-scoped y ausencia de rutas de sign/execute/recover en el harness.
+- Cloudflare CI incorpora `npm run test:recovery-journal-d1-integration`.
+
+**Límite crítico:** este harness ejercita el mismo adaptador D1 que invoca RecoveryWorkflow, pero no inicia un Workflow runtime real de Cloudflare ni demuestra todavía una ejecución desplegada con D1. Los endpoints de sign/execute/recover no existen en el harness; el 404 demuestra ausencia de rutas de prueba, no una prueba funcional de autorización de todas las APIs de producción. La migración debe aplicarse a una D1 aislada y enlazarse a un Worker de staging mediante autorización específica antes de afirmar integración runtime real.
+
+### Estado de cierre actualizado
+
+| Control | Estado |
+|---|---|
+| Ruleset de main activo y 4 checks requeridos | PASS de configuración observada |
+| Revisión independiente obligatoria | OPEN — approvals requeridas = 0 |
+| DC-PQ emisión/firma/transporte/verificación en workerd local | Implementado en rama; pendiente CI |
+| DC-PQ con KMS/HSM y trust/timestamp externos | OPEN |
+| Recovery Journal D1 adapter + test local persistente | Implementado en rama; pendiente CI |
+| RecoveryWorkflow real desplegado con D1 | OPEN |
+| Tenant isolation de todas las operaciones reales de Recovery | OPEN |
+
+No se incrementa el porcentaje operativo hasta que los workflows finalicen y las limitaciones de signer/Workflow runtime se cierren con evidencia.
