@@ -26,6 +26,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # A GitHub Actions re-run is pinned to the original workflow SHA.
+      # Refuse stale runs so old code can never be mistaken for current validation.
+      - name: Fail closed if this is not the current main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          checked_out_sha="$(git rev-parse HEAD)"
+          current_main_sha="$(git rev-parse refs/remotes/origin/main)"
+          echo "CHECKED_OUT_SHA=$checked_out_sha"
+          echo "CURRENT_MAIN_SHA=$current_main_sha"
+          if [[ "$checked_out_sha" != "$current_main_sha" ]]; then
+            echo "::error::STALE_WORKFLOW_RUN: this run is pinned to an older commit. Start a NEW workflow_dispatch on main; do not use Re-run jobs."
+            exit 1
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
