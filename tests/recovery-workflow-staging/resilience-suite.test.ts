@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
+
+declare const __ASTON_RESILIENCE_PREFIX__: string;
+declare const __ASTON_RESILIENCE_PHASE__: string;
 import {
   persistRecoveryJournalD1,
   readRecoveryJournalD1,
@@ -8,9 +11,8 @@ import { sha256Hex } from "../../src/provenance/hash";
 import { persistRecoveryJournal } from "../../src/core/recovery-journal-routing";
 
 const db = env.RECOVERY_JOURNAL_DB;
-const bindings = env as unknown as Record<string, string>;
-const prefix = bindings.ASTON_RESILIENCE_PREFIX;
-const phase = bindings.ASTON_RESILIENCE_PHASE;
+const prefix = __ASTON_RESILIENCE_PREFIX__;
+const phase = __ASTON_RESILIENCE_PHASE__;
 const tenantA = "tenant-a-resilience";
 const tenantB = "tenant-b-resilience";
 
