@@ -7,15 +7,16 @@ import {
 } from "../../src/core/recovery-journal-d1";
 import { sha256Hex } from "../../src/provenance/hash";
 import { persistRecoveryJournal } from "../../src/core/recovery-journal-routing";
+import {
+  ASTON_RESILIENCE_PREFIX as prefix,
+  ASTON_RESILIENCE_PHASE as phase,
+} from "./resilience-runtime-config";
 
 const db = env.RECOVERY_JOURNAL_DB;
-const bindings = env as unknown as Record<string, string>;
-const prefix = bindings.ASTON_RESILIENCE_PREFIX;
-const phase = bindings.ASTON_RESILIENCE_PHASE;
 const tenantA = "tenant-a-resilience";
 const tenantB = "tenant-b-resilience";
 
-console.log(`RESILIENCE_TEST_BINDINGS: prefix=${prefix ?? "<missing>"}; phase=${phase ?? "<missing>"}`);
+console.log(`RESILIENCE_RUNTIME_CONFIG: prefix=${prefix || "<missing>"}; phase=${phase || "<missing>"}`);
 if (!prefix || !/^resilience-test-[0-9]{13}-[a-f0-9]{8}$/.test(prefix)) {
   throw new Error("ASTON_RESILIENCE_PREFIX must be a unique resilience-test timestamp prefix");
 }
