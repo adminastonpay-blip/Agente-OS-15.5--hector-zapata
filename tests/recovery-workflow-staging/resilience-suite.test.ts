@@ -46,6 +46,7 @@ describe("ASTON RecoveryWorkflow operational resilience — isolated remote D1",
   it("simulates process interruption after durable commit, then verifies recovery in a fresh runtime", async () => {
     if (phase === "interrupt") {
       const rowsBeforeInterrupt = await countPrefix();
+      expect(rowsBeforeInterrupt).toBe(1);
       const interrupted = record("interrupted-commit", tenantA, "committed-before-ack");
       const persisted = await persistRecoveryJournalD1(db, interrupted);
       expect(persisted.workflow_instance_id).toBe(interrupted.workflow_instance_id);
@@ -67,6 +68,7 @@ describe("ASTON RecoveryWorkflow operational resilience — isolated remote D1",
     }));
     const digestBeforeRetry = recovered!.payload_digest;
     const beforeRetry = await countPrefix();
+    expect(beforeRetry).toBe(2);
     const retried = await persistRecoveryJournalD1(db, interrupted);
     const afterRetry = await countPrefix();
     expect(retried.payload_digest).toBe(digestBeforeRetry);
