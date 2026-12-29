@@ -204,3 +204,38 @@ Fecha de consulta: 2026-12-29. Esta sección supersede cualquier estado anterior
 - Producción: NO-GO.
 
 Esta revalidación no aumenta el porcentaje de preparación operativa: CI verde local no demuestra runtime desplegado ni custodia criptográfica productiva.
+
+---
+
+## Evidencia adicional — RecoveryWorkflow real + D1 local, integridad y tenant-scope
+
+Fecha: 2026-12-29. Revalidación de solo lectura de GitHub Actions y PR #391.
+
+- Workflow: **ASTON Recovery Workflow Local Runtime**, run #19, ID `52440569347`.
+- Commit probado: `59fe960fa7ca443dc75f4ebe045e639dbe0d4ee1`.
+- Resultado: `completed / success`.
+- Job `RecoveryWorkflow on local workerd + D1 (no remote bindings)`: SUCCESS.
+- Pasos `Install locked dependencies` y `Execute real RecoveryWorkflow against isolated local D1`: SUCCESS.
+- La suite ejecuta el `RecoveryWorkflow` real en `workerd` local, con binding D1 simulado/aislado y sin bindings remotos.
+
+### Cobertura agregada al test del Workflow
+
+- Ejecución aprobada: el Workflow completa y persiste el journal.
+- Fallo de escritura D1: el Workflow termina en error (fail-closed), sin fallback silencioso a R2.
+- Timeout de aprobación: registra `not_approved` y no autoriza remediación.
+- Lectura tenant-scoped mediante `readRecoveryJournalD1`: tenant propietario obtiene su registro; tenant distinto obtiene `null`.
+- Integridad del payload: tras alterar `payload_json`, la lectura rechaza el registro con `recovery_journal_payload_digest_mismatch`.
+- El payload persistido no contiene `mission_token`.
+
+**Conclusión acotada:** se acredita ejecución del Workflow real en runtime local `workerd` y persistencia contra D1 local aislada, incluyendo fail-closed, timeout de aprobación, lectura tenant-scoped y detección de alteración. No acredita D1 remota/productiva, Worker desplegado, KMS/HSM, timestamp externo, ni autorización de todas las APIs de producción.
+
+### Estado de PR y límites operativos
+
+- PR #391 verificada: `open`, `draft=true`, `merged=false`.
+- Head verificado: `59fe960fa7ca443dc75f4ebe045e639dbe0d4ee1`; base `main`: `3ccae5437d3434209c2cfd222d5daa7b7d8e20d8`.
+- No se modificó `main`, no se fusionó la PR, no se desplegó ningún Worker y no se alteraron bindings, secrets ni D1 productiva.
+- La migración `0004_recovery_workflow_journal.sql` sigue sin aplicarse a D1 productiva.
+- Siguen abiertos KMS/HSM productivo, trust/timestamp externo, revisión independiente obligatoria, SLSA L3 y validación de release digest contra Worker desplegado.
+- Dictamen de producción: **NO-GO**.
+
+Esta evidencia local no debe presentarse como certificación de producción ni como prueba de staging/live.
