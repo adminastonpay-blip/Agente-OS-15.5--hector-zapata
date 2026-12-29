@@ -11,10 +11,6 @@ const resiliencePrefix = process.env.ASTON_RESILIENCE_PREFIX ?? "";
 const resiliencePhase = process.env.ASTON_RESILIENCE_PHASE ?? "";
 
 export default defineConfig({
-  define: {
-    __ASTON_RESILIENCE_PREFIX__: JSON.stringify(resiliencePrefix),
-    __ASTON_RESILIENCE_PHASE__: JSON.stringify(resiliencePhase),
-  },
   plugins: [
     cloudflareTest({
       wrangler: {
@@ -24,6 +20,8 @@ export default defineConfig({
         bindings: {
           ASTON_STAGING_SMOKE_ID: stagingSmokeId,
           ASTON_STAGING_SMOKE_PHASE: stagingSmokePhase,
+          ASTON_RESILIENCE_PREFIX: resiliencePrefix,
+          ASTON_RESILIENCE_PHASE: resiliencePhase,
         },
         workflows: {
           RECOVERY_WORKFLOW: {
