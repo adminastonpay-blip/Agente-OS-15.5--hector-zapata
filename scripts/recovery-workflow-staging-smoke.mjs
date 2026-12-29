@@ -43,14 +43,35 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+function runCapture(command, args) {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    env: process.env,
+    shell: process.platform === "win32",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    process.stderr.write(result.stderr ?? "");
+    process.exit(result.status ?? 1);
+  }
+  process.stdout.write(result.stdout ?? "");
+  return `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+}
+
 // Read-only preflight: confirm that the migration-created table and index exist.
 // This script deliberately never applies migrations and never deploys a Worker.
-run("npx", [
+const schema = runCapture("npx", [
   "wrangler", "d1", "execute", "aston-recovery-journal-staging",
   "--remote", "--config", configPath,
   "--command",
   "SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name IN ('recovery_workflow_journal','idx_recovery_workflow_journal_tenant_created') ORDER BY name;",
 ]);
+for (const expected of ["recovery_workflow_journal", "idx_recovery_workflow_journal_tenant_created"]) {
+  if (!schema.includes(expected)) {
+    console.error(`BLOCKED: staging D1 schema is missing ${expected}; migration is not applied`);
+    process.exit(3);
+  }
+}
 
 // The Vitest suite performs controlled inserts into this dedicated staging DB,
 // then verifies idempotency, digest integrity, independent reads and tenant isolation.
