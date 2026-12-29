@@ -239,3 +239,75 @@ Fecha: 2026-12-29. Revalidación de solo lectura de GitHub Actions y PR #391.
 - Dictamen de producción: **NO-GO**.
 
 Esta evidencia local no debe presentarse como certificación de producción ni como prueba de staging/live.
+
+---
+
+## Estado consolidado de Etapa 0 — evidencia CI #1433 y Recovery Workflow #19
+
+Fecha de consolidación: 2026-12-29. Rama: `chore/stage0-main-governance-and-pqc-e2e`. Esta sección es el resumen vigente de evidencia de esta ronda; los apartados anteriores conservan el historial de auditoría.
+
+### Evidencia exacta — Cloudflare CI #1433
+
+- Workflow: **Cloudflare CI #1433**; run ID: `52426119130`; commit evaluado: `fdb24b6654aad54a36042bd4d0ba7e7b8af88fcb`.
+- Estado general observado: `completed / success`.
+- Job **Typecheck and Wrangler dry run**: `success`. El paso **TypeScript check** y los pasos de regresión/seguridad finalizaron en `success`.
+- Paso **Isolated PQC lab and DC-PQ DecisionCertificate end-to-end (local workerd only)**: `success`. Incluye emisión, firma, serialización y verificación independiente DC-PQ/ML-DSA-65, junto con los vectores negativos de payload alterado, firma alterada, clave expirada y downgrade perfil/algoritmo.
+- Paso **Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)**: `success`.
+- Cinco jobs Miniflare/Durable Objects: AUPC receipt SQLite DO, SAFETY DO directo, Worker + SAFETY DO, sovereign key registry SQLite DO e issuer identity SQLite DO: todos `success`.
+- Workflows complementarios observados en `success`: RAG Tenant Isolation TDD, Supply Chain Assurance, Engineering API CI, audit-only staging validation, Dependency Vulnerability Audit, Secret Leak Scan, P1 Governance Integration, Stage 9C Queue and Recovery Contract, Observability Anomaly Tests, Stage 9C Mission Issuer Boundary y P1 Full Governance/AUPC Integration.
+
+**Alcance:** los tests DC-PQ y Recovery Journal referidos en este run se ejecutaron en workerd/Miniflare y D1 locales. Este resultado no acredita custodia KMS/HSM real, un Worker desplegado, D1 remota ni certificación de producción.
+
+### Evidencia exacta — ASTON Recovery Workflow Local Runtime #19
+
+- Workflow: **ASTON Recovery Workflow Local Runtime**, run #19; ID `52440569347`; commit probado: `59fe960fa7ca443dc75f4ebe045e639dbe0d4ee1`.
+- Job **RecoveryWorkflow on local workerd + D1 (no remote bindings)**: `completed / success`.
+- Instalación de dependencias bloqueadas y ejecución **Execute real RecoveryWorkflow against isolated local D1**: `success`.
+- Se ejecutó la clase real `RecoveryWorkflow` desde el entrypoint del Worker en workerd local, con `remoteBindings: false` y D1 local aislada.
+- Persistencia del journal desde el paso real del Workflow: `PASS`.
+- Lectura con `readRecoveryJournalD1`: el tenant propietario recupera su registro y otro tenant recibe `null`: `PASS`.
+- Integridad: al alterar `payload_json` sin cambiar el digest, la lectura rechaza el registro con `recovery_journal_payload_digest_mismatch`: `PASS`.
+- Casos negativos del runtime: fallo de escritura D1 produce error fail-closed; timeout de aprobación registra `not_approved` y no autoriza remediación: `PASS`.
+
+**Alcance:** esta es evidencia del Workflow real en runtime local, no de un Workflow desplegado ni de D1 real de staging/producción. No se habilitaron bindings remotos ni se desplegó un Worker.
+
+### Avance declarado
+
+**Etapa 0 — Cierre de Fundación: 57 %.**
+
+El 57 % representa avance de ingeniería/evidencia de esta etapa en la rama de trabajo. No representa preparación operativa de producción. La preparación operativa desplegada, la custodia criptográfica real, la revisión independiente y la certificación siguen pendientes. Dictamen de producción: **NO-GO**.
+
+### Checklist — controles cerrados con evidencia en PR #391
+
+- [x] DC-PQ / ML-DSA-65: emisión, firma y verificación independiente en workerd local.
+- [x] Vectores negativos DC-PQ: payload y firma alterados, clave expirada y downgrade rechazados.
+- [x] Recovery Journal D1 local: persistencia, idempotencia, conflicto, aislamiento por tenant y recuperación tras reinicio en el harness de integración local.
+- [x] RecoveryWorkflow real: ejecución en workerd local y escritura mediante el paso real de journal a D1 local aislada.
+- [x] Lectura tenant-scoped y verificación SHA-256 del payload en el lector de producción ejercitadas por el test local.
+- [x] Fallo D1 fail-closed y timeout de aprobación sin autorización de remediación.
+- [x] TypeScript, dry-run y jobs Miniflare/Durable Objects citados en Cloudflare CI #1433: PASS.
+- [x] Evidencia de los dos runs registrada en este expediente.
+
+Estos controles están acreditados en la rama/PR y no deben describirse como desplegados en `main` mientras PR #391 siga Draft y sin merge.
+
+### Checklist — bloqueos abiertos para avanzar del 57 % al 75–80 %
+
+- [ ] **RecoveryWorkflow contra D1 real de staging:** ejecutar una validación desplegada con D1 aislada real, migración aditiva revisada, binding dedicado y evidencia de persistencia/reinicio/tenant-scope. No se creó ni se desplegó un Staging Worker en esta ronda. Esta actividad queda bloqueada hasta autorización expresa; no habilitar un Worker de staging por iniciativa propia.
+- [ ] **Custodia real KMS/HSM para ML-DSA-65:** integrar un proveedor de claves compatible, mantener la clave privada fuera del Worker, demostrar firma y verificación independiente con clave bajo custodia real, rotación/revocación y manejo fail-closed. Los tests del adaptador no equivalen a custodia real.
+- [ ] **SLSA firmado en CI:** completar jobs de generación de provenance firmada y verificación independiente para una release versionada; verificar digest de artefacto contra el bundle/Worker desplegado. Los jobs omitidos/skipped no cuentan como PASS ni acreditan SLSA L3.
+- [ ] **Aprobación independiente en Ruleset:** actualmente `required_approving_review_count=0`. Cuando se incorpore un segundo revisor independiente, actualizar la política a `required_approving_review_count: 1` y verificar que la aprobación no sea autorreferente. No cambiar el ruleset en esta tarea.
+- [ ] **Trust/timestamp externo y registro productivo:** demostrar integración real con el registro soberano de claves y verificador de timestamp independiente; el uso de resolvers/fixtures locales no cierra este control.
+- [ ] **Revisión técnica independiente y preparación de certificación:** revisión de código, evidencia reproducible, límites operativos y paquete de presentación INCIBE. La certificación no está concedida ni se presume por CI verde.
+
+### Verificación de alcance de PR #391
+
+Consulta de archivos cambiados en PR #391: 24 rutas. Todas corresponden a los componentes declarados de Etapa 0: workflows CI/toolchain/runtime, configuración de test, dependencias bloqueadas, adaptador/migración D1, perfil DC-PQ, pruebas locales y documentación de aseguramiento. No aparecen rutas con nombres de artefactos temporales, volcados, logs, credenciales ni archivos de entorno local.
+
+No se detectaron cambios de alcance ajeno en la lista de archivos revisada. La migración `0004_recovery_workflow_journal.sql` está versionada como artefacto aditivo, pero no fue aplicada a D1 productiva. La automatización de lockfile se limita al manifiesto de dependencias de la rama; debe permanecer bajo revisión como parte de PR #391.
+
+### Estado de gobernanza y disposición
+
+- PR #391: debe permanecer `open`, `draft=true`, `merged=false`.
+- Base observada: `main` en `3ccae5437d3434209c2cfd222d5daa7b7d8e20d8`.
+- Sin merge, despliegue, migración productiva, cambio de secrets/bindings, activación de queue consumers ni modificación de ruleset en esta actualización.
+- Disposición: **lista para revisión técnica final del usuario; no autorizada para merge**.
