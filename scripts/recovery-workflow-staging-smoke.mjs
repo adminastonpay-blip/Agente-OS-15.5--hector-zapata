@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+
+const required = [
+  "CLOUDFLARE_API_TOKEN",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "STAGING_D1_DATABASE_ID",
+];
+for (const key of required) {
+  if (!process.env[key]) {
+    console.error(`BLOCKED: required environment variable ${key} is missing`);
+    process.exit(2);
+  }
+}
+if (process.env.ALLOW_REMOTE_STAGING_SMOKE !== "1") {
+  console.error("BLOCKED: set ALLOW_REMOTE_STAGING_SMOKE=1 only after explicit staging authorization");
+  process.exit(2);
+}
+if (process.env.STAGING_D1_DATABASE_ID === "<STAGING_D1_DATABASE_ID>") {
+  console.error("BLOCKED: replace the staging D1 placeholder with the dedicated database ID");
+  process.exit(2);
+}
+
+const configPath = "wrangler.recovery-staging.toml";
+const config = (await import("node:fs/promises")).readFile;
+const toml = await config(configPath, "utf8");
+if (!toml.includes(`database_id = "${process.env.STAGING_D1_DATABASE_ID}"`)) {
+  console.error("BLOCKED: STAGING_D1_DATABASE_ID does not match wrangler.recovery-staging.toml");
+  process.exit(2);
+}
+if (!toml.includes('binding = "RECOVERY_JOURNAL_DB"') || !toml.includes('remote = true')) {
+  console.error("BLOCKED: staging config must expose only the dedicated remote D1 binding");
+  process.exit(2);
+}
+
+function run(command, args) {
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    env: process.env,
+    shell: process.platform === "win32",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+// Read-only preflight: confirm that the migration-created table and index exist.
+// This script deliberately never applies migrations and never deploys a Worker.
+run("npx", [
+  "wrangler", "d1", "execute", "aston-recovery-journal-staging",
+  "--remote", "--config", configPath,
+  "--command",
+  "SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name IN ('recovery_workflow_journal','idx_recovery_workflow_journal_tenant_created') ORDER BY name;",
+]);
+
+// The Vitest suite performs controlled inserts into this dedicated staging DB,
+// then verifies idempotency, digest integrity, independent reads and tenant isolation.
+run("npx", [
+  "vitest", "run",
+  "--config", "vitest.recovery-workflow-staging.config.mts",
+]);
+console.log("PASS: isolated Recovery Journal staging smoke suite completed.");
