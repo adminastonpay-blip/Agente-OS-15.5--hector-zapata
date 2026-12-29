@@ -58,7 +58,8 @@
     "test:staging-boundary": "node --experimental-strip-types --test tests/staging-route-guard.audit-only.test.mts",
     "test:staging-config-isolation": "node scripts/test-staging-config-isolation.mjs",
     "test:queue-consumer": "node --experimental-loader ./tests/ts-loader.mjs --test tests/queue-consumer-ack-retry.test.mts",
-    "test:recovery-journal-d1-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/recovery-journal-d1.integration.test.mts"
+    "test:recovery-journal-d1-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/recovery-journal-d1.integration.test.mts",
+    "test:recovery-workflow-runtime": "vitest run --config vitest.recovery-workflow.config.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",
