@@ -18,8 +18,8 @@ if (process.env.ALLOW_REMOTE_STAGING_SMOKE !== "1") {
   console.error("BLOCKED: set ALLOW_REMOTE_STAGING_SMOKE=1 only after explicit staging authorization");
   process.exit(2);
 }
-if (process.env.STAGING_D1_DATABASE_ID === "<STAGING_D1_DATABASE_ID>") {
-  console.error("BLOCKED: replace the staging D1 placeholder with the dedicated database ID");
+if (!/^[0-9a-f-]{36}$/i.test(process.env.STAGING_D1_DATABASE_ID)) {
+  console.error("BLOCKED: STAGING_D1_DATABASE_ID must be a Cloudflare D1 UUID");
   process.exit(2);
 }
 
