@@ -149,7 +149,7 @@ test("D1 Recovery Journal persists across Worker restart, is idempotent, and iso
   const recoveredBody = await recovered.json() as any;
   assert.equal(recovered.status, 200, JSON.stringify(recoveredBody));
   assert.equal(recoveredBody.record.payload_digest, firstBody.payload_digest);
-  assert.equal(recoveredBody.record.payload_json, JSON.stringify(recordA.payload));
+  assert.deepEqual(JSON.parse(recoveredBody.record.payload_json), recordA.payload);
   console.log("PASS: D1 journal survived Worker process restart and recovered the same trace without loss.");
 
   const countA = await request("/journal/count", tokenA);
