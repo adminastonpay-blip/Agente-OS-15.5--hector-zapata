@@ -23,6 +23,8 @@ export interface DecisionCertificateEd25519TrustKey extends DecisionCertificateT
 export interface DecisionCertificateMlDsa65TrustKey extends DecisionCertificateTrustKeyBase {
   algorithm: "ML-DSA-65";
   public_key_spki_der_b64: string;
+  /** Preferred portable public-key representation for Workers modern WebCrypto. */
+  public_key_jwk?: JsonWebKey;
 }
 export type DecisionCertificateTrustKey =
   | DecisionCertificateEd25519TrustKey
@@ -102,7 +104,8 @@ function validKeyRecord(key: DecisionCertificateTrustKey, issuerId: string, keyI
       (typeof key.compromise_effective_at === "string" && Number.isFinite(Date.parse(key.compromise_effective_at))));
   if (!base) return false;
   if (key.algorithm === "Ed25519") return typeof key.public_key_raw_b64url === "string";
-  if (key.algorithm === "ML-DSA-65") return typeof key.public_key_spki_der_b64 === "string";
+  if (key.algorithm === "ML-DSA-65") return typeof key.public_key_spki_der_b64 === "string" ||
+    (!!key.public_key_jwk && key.public_key_jwk.kty === "AKP");
   return false;
 }
 
@@ -219,10 +222,14 @@ export async function verifyDecisionCertificate(
     if (signatureBytes.byteLength !== ML_DSA_65_SIGNATURE_BYTES || key.algorithm !== "ML-DSA-65") {
       return makeResult(decisionId, "INVALID", "signature_invalid", key.status, false);
     }
-    const publicKey = await crypto.subtle.importKey(
-      "spki", decodeBase64Der(key.public_key_spki_der_b64),
-      "ML-DSA-65" as any, false, ["verify"],
-    );
+    // Workers modern WebCrypto explicitly supports ML-DSA JWK (AKP) import.
+    // Prefer that interoperable representation; retain SPKI for existing trust records.
+    const publicKey = key.public_key_jwk
+      ? await crypto.subtle.importKey("jwk", key.public_key_jwk, { name: "ML-DSA-65" } as any, false, ["verify"])
+      : await crypto.subtle.importKey(
+          "spki", decodeBase64Der(key.public_key_spki_der_b64),
+          "ML-DSA-65" as any, false, ["verify"],
+        );
     const valid = await crypto.subtle.verify(
       "ML-DSA-65" as any, publicKey, signatureBytes, signingBytes,
     );
