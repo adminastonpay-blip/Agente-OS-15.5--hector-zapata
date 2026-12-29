@@ -108,3 +108,52 @@ The runtime test design is now concrete:
 7. Add separate negative cases for failed D1 persistence and approval timeout. The latter must result in not_approved; no test may call a remediation/execution endpoint.
 
 This is a tooling compatibility gate, not a product architecture change. The implementation remains pending a reproducible lockfile and a green CI run.
+
+
+## 8. Revalidación de toolchain y aislamiento — 2026-12-29
+
+Esta sección corrige el dato de versión de la sección 7, que estaba desactualizado.
+
+### Hechos observados en la rama
+
+- `package.json` declara Wrangler con rango `^4.14.0`, pero el `package-lock.json` de esta rama resuelve realmente `wrangler@4.171.0` (lockfileVersion 3).
+- `package.json` todavía no declara `vitest` ni `@cloudflare/vitest-plugin`.
+- `wrangler.toml` define el Worker principal `src/index.ts`, un D1 productivo `DB=sos-db`, y `RECOVERY_WORKFLOW` mediante `[[workflows]]` con nombre `aston-recovery-workflow` y clase `RecoveryWorkflow`.
+- En `src/workflows/recovery.ts`, los nombres exactos de los pasos son `verify-and-consume-mission-token`, `edge-diagnose`, `reason-hypothesis`, `await-operator-approval` (evento `recovery.approved`) y `persist-journal`.
+- El paso `persist-journal` guarda el `event.instanceId`, `missionClaims.tenantId`, `m.id` y un payload que excluye `mission_token`. Por eso los mocks deben devolver claims compatibles con el verificador y el test debe validar la fila real generada por el Workflow, no una fila construida por el test.
+
+### Corrección de seguridad de configuración
+
+No cargar `wrangler.toml` en la configuración Vitest de esta prueba: ese archivo incluye el binding productivo `DB=sos-db` y otros bindings/overrides que no son necesarios. La configuración de prueba debe declarar explícitamente `main: "./src/index.ts"`, compatibilidad necesaria, un D1 Miniflare local exclusivo llamado `RECOVERY_JOURNAL_DB` y el Workflow binding local de prueba `RECOVERY_WORKFLOW` con `name: "aston-recovery-workflow"` y `className: "RecoveryWorkflow"`. Mantener `remoteBindings: false`; no declarar ni heredar `DB`, secrets, R2, queue consumers ni endpoints remotos. Aplicar exclusivamente la migración 0004 a ese D1 efímero/local.
+
+Esto permite probar el entrypoint y la clase reales sin cargar las configuraciones de datos productivos ni depender de un Staging Worker. La documentación de Cloudflare indica que Workflows y D1 son simulados localmente en Miniflare, y que la introspección requiere un Workflow binding disponible en `env`.
+
+### Compatibilidad: estado y decisión
+
+- La documentación vigente indica que `@cloudflare/vitest-plugin` admite Vitest `^4.1.0 || ^5.0.0`; Vitest 5 requiere plugin >=1.4.0.
+- La versión publicada más reciente observada para el plugin es `1.13.2`.
+- Desde la línea 1.9.0, el plugin dejó de depender de Wrangler como dependencia propia; ASTON sigue necesitando su Wrangler CLI separado para los demás scripts.
+- El lock de ASTON ya contiene Wrangler 4.171.0; no corresponde describirlo como 4.14.x. La versión exacta de Wrangler no prueba por sí sola la compatibilidad de la configuración Vitest.
+- **No se instaló ni se ejecutó** el nuevo toolchain, y no se generó lockfile para Vitest. Por tanto, `@cloudflare/vitest-plugin@1.13.2` + una versión compatible de Vitest es una combinación candidata basada en el peer range documentado, no una combinación validada en ASTON.
+
+No cambiar aún `package.json` ni `package-lock.json`. El siguiente paso de implementación requiere generar el lockfile con npm, ejecutar `npm ci`, ejecutar el test real en CI y revisar sus logs. No sustituir ese proceso con `npx` flotante ni instalación temporal sin lock.
+
+### Alcance de evidencia
+
+La prueba de runtime debe:
+1. Introspectar el binding local `RECOVERY_WORKFLOW` con `introspectWorkflowInstance`.
+2. Mockear solo los tres pasos externos previos (`verify-and-consume-mission-token`, `edge-diagnose`, `reason-hypothesis`), con resultados tipados y coherentes.
+3. Inyectar el evento `recovery.approved` con `approved: true` y un operador de prueba.
+4. Ejecutar el Workflow real y dejar que `persist-journal` escriba en D1 local.
+5. Comprobar estado completado, salida `journaled: true`, una sola fila, tenant/mission/instance ID y digest/payload.
+6. Probar por separado timeout de aprobación y error D1; timeout debe acabar en `not_approved`, y fallo D1 debe dejar el Workflow fallido sin fallback silencioso.
+7. Disponer el introspector al terminar cada test.
+
+La idempotencia/conflicto del adaptador ya tiene evidencia separada en el test local existente; no afirmar que se ejercitó replay real del Workflow salvo que el nuevo test fuerce y observe ese replay.
+
+Fuentes oficiales consultadas el 2026-12-29:
+- https://developers.cloudflare.com/workers/testing/vitest-integration/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/configuration/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/
+- https://developers.cloudflare.com/workflows/build/test-workflows/
+- https://www.npmjs.com/package/@cloudflare/vitest-plugin
