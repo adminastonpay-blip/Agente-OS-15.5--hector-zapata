@@ -58,6 +58,12 @@ export default {
         const row = await readRecoveryJournalD1(env.RECOVERY_JOURNAL_DB, instanceId, tenant);
         return row ? json({ record: row }) : json({ error: "not_found" }, 404);
       }
+      if (request.method === "GET" && url.pathname === "/journal/count") {
+        const result = await env.RECOVERY_JOURNAL_DB.prepare(
+          "SELECT COUNT(*) AS count FROM recovery_workflow_journal WHERE tenant_id = ?",
+        ).bind(tenant).first<{ count: number }>();
+        return json({ count: Number(result?.count ?? 0) });
+      }
 
       // The product has no journal signing or execution API. These routes remain absent;
       // the harness verifies a foreign record cannot be fetched as a prerequisite.
