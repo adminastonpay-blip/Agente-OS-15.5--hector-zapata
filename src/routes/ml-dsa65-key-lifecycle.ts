@@ -17,7 +17,8 @@ type RegistryEvent = Command & {
 };
 const REGISTRY_ID = "aston-ml-dsa65-global";
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const DIGEST = /^[a-f0-9]{64}$/;\nconst ACTOR_SUBJECT = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
+const DIGEST = /^[a-f0-9]{64}$/;
+const ACTOR_SUBJECT = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
 const TYPES: EventType[] = ["KEY_REGISTERED", "KEY_ACTIVATED", "KEY_ROTATED_IN", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"];
 const PREFIX = "/v1/ml-dsa65/keys";
 function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
