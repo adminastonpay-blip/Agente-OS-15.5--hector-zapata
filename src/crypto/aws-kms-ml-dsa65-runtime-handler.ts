@@ -19,8 +19,8 @@ export interface KmsRuntimePort {
   }>;
 }
 export interface SignerRuntimeConfig { keyArn: string; issuerId: string; keyId: string; serviceToken: string; }
-export interface SignerNonceStore { claim(nonce: string, expiresAt: number): Promise<boolean>; }
-export interface SignerRuntimeDependencies { kms: KmsRuntimePort; nonces: SignerNonceStore; now?: () => number; }
+export interface SignerNonceStore { claim(nonce: string): Promise<boolean>; }
+export interface SignerRuntimeDependencies { kms: KmsRuntimePort; nonces: SignerNonceStore; }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -52,7 +52,6 @@ export function createAwsKmsMlDsa65RuntimeHandler(
   if (!/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
       !config.serviceToken || config.serviceToken.length < 24)
     throw new TypeError("signer_runtime_configuration_invalid");
-  const now = dependencies.now ?? Date.now;
   return async (request: Request): Promise<Response> => {
     if (!authorized(request, config.serviceToken)) return json({ error: "unauthorized" }, 401);
     const path = new URL(request.url).pathname;
@@ -95,7 +94,7 @@ export function createAwsKmsMlDsa65RuntimeHandler(
       assertAwsKmsRawPayload(payload);
       const digest = await sha256Hex(payload);
       if (item.payload_sha256 !== digest) return json({ error: "payload_digest_mismatch" }, 400);
-      if (!await dependencies.nonces.claim(item.request_id, now() + 120_000))
+      if (!await dependencies.nonces.claim(item.request_id))
         return json({ error: "request_replay_rejected" }, 409);
       const result = await dependencies.kms.sign({
         KeyId: config.keyArn, Message: payload, MessageType: "RAW",
