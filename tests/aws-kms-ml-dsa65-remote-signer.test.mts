@@ -15,7 +15,8 @@ const issuerId = "aston-global-issuer";
 const audience = "aston-ml-dsa65-signer-staging";
 const keyId = "aston-ml-dsa65-staging-001";
 const now = 1_800_000_000_000;
-const authConfig: SignerRequestAuthConfig = { secret, issuerId, audience, keyArn: arn, now: () => now };
+const authKeyId = "aston-hmac-v2";
+const authConfig: SignerRequestAuthConfig = { secret, keyId: authKeyId, issuerId, audience, keyArn: arn, now: () => now };
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 const digest = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
@@ -30,7 +31,7 @@ function kms(overrides: Partial<KmsRuntimePort> = {}): KmsRuntimePort {
 }
 function runtime(kmsPort = kms(), claim: (nonce: string) => Promise<boolean> = async () => true, runtimeNow = now) {
   return createAwsKmsMlDsa65RuntimeHandler(
-    { keyArn: arn, issuerId, keyId, audience, authSecret: secret, now: () => runtimeNow },
+    { keyArn: arn, issuerId, keyId, audience, authKeyId, authSecret: secret, now: () => runtimeNow },
     { kms: kmsPort, nonces: { claim } },
   );
 }
@@ -49,6 +50,34 @@ test("canonical HMAC vector is deterministic across identical inputs", async () 
   assert.deepEqual(a, b);
   assert.match(a["x-aston-signature"], /^[0-9a-f]{64}$/);
   assert.equal(a["x-aston-body-sha256"], await digest(body));
+});
+test("active and previous HMAC credentials overlap by key id; unknown and retired ids fail closed", async () => {
+  const previousSecret = "aston-previous-test-hmac-secret-32-bytes-min";
+  const previousKeyId = "aston-hmac-v1";
+  const activeConfig: SignerRequestAuthConfig = {
+    ...authConfig,
+    acceptedCredentials: { [authKeyId]: secret, [previousKeyId]: previousSecret },
+  };
+  const previousConfig: SignerRequestAuthConfig = {
+    ...authConfig, keyId: previousKeyId, secret: previousSecret,
+  };
+  const make = async (config: SignerRequestAuthConfig, nonce: string) => {
+    const headers = await createSignerRequestAuthHeaders(config, "GET", "/v1/descriptor", new Uint8Array(), nonce);
+    return new Request("https://signer.test/v1/descriptor", { headers });
+  };
+  const accepted: string[] = [];
+  const oldDuringOverlap = await make(previousConfig, "423e4567-e89b-42d3-a456-426614174000");
+  assert.equal(await verifySignerRequestAuth(oldDuringOverlap, new Uint8Array(), activeConfig,
+    async n => { accepted.push(n); return true; }), true);
+  const activeRequest = await make(authConfig, "523e4567-e89b-42d3-a456-426614174000");
+  assert.equal(await verifySignerRequestAuth(activeRequest, new Uint8Array(), activeConfig,
+    async n => { accepted.push(n); return true; }), true);
+  const retired = await make(previousConfig, "623e4567-e89b-42d3-a456-426614174000");
+  assert.equal(await verifySignerRequestAuth(retired, new Uint8Array(), authConfig, async () => true), false);
+  const unknown = await make(authConfig, "723e4567-e89b-42d3-a456-426614174000");
+  unknown.headers.set("x-aston-auth-key-id", "unknown-key-id");
+  assert.equal(await verifySignerRequestAuth(unknown, new Uint8Array(), activeConfig, async () => true), false);
+  assert.equal(accepted.length, 2);
 });
 test("authenticated descriptor request validates caller before exposing public metadata", async () => {
   let metadataCalls = 0;
@@ -69,7 +98,7 @@ test("authenticated descriptor request validates caller before exposing public m
 test("Worker bridge signs descriptor and sign requests with request-bound HMAC", async () => {
   const h = runtime(kms(), async () => true, Date.now());
   const remote = await createRemoteAwsKmsMlDsa65Signer({
-    endpoint: "https://signer.test", authSecret: secret, issuerId, keyId, audience, keyArn: arn,
+    endpoint: "https://signer.test", authSecret: secret, authKeyId, issuerId, keyId, audience, keyArn: arn,
     fetchImpl: (input, init) => h(new Request(input, init)),
   });
   const result = await remote.signRaw(new Uint8Array([1, 2, 3]));
