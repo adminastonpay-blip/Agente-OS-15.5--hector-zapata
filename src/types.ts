@@ -17,6 +17,8 @@ export interface Env {
   AUPC_RECEIPTS?: DurableObjectNamespace;
   /** Private tenant-partitioned sovereign issuer identity lifecycle ledger. */
   SOVEREIGN_ISSUER_IDENTITIES?: DurableObjectNamespace;
+  /** Dedicated ML-DSA-65 key lifecycle registry; never aliases the Ed25519 registry. */
+  ML_DSA65_KEY_REGISTRY?: DurableObjectNamespace;
   /** Cloudflare Workflow binding used only by the authenticated Recovery entrypoint. */
   RECOVERY_WORKFLOW?: {
     create(options: { id?: string; params: MissionParams }): Promise<{ id: string }>;
