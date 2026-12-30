@@ -9,7 +9,7 @@ This package is the deployment composition layer for the existing provider-neutr
 - Credentials come only from the Lambda execution role / default AWS credential provider chain. Static access keys are not read.
 - The runtime verifies a request-bound HMAC-SHA-256 v2 envelope before returning a descriptor or signing. The signature binds protocol version, HMAC credential key ID, issuer, audience, exact KMS key ARN, HTTP method, canonical path, issued-at time, UUIDv4 nonce, and SHA-256 of the exact raw body bytes. The nonce is atomically consumed in DynamoDB before parsing the payload or invoking KMS.
 - DynamoDB conditional PutItem with `attribute_not_exists(nonce)` permanently consumes each request ID before KMS is called. The nonce table must not have TTL configured: removing a tombstone would reopen replay.
-- Wrong issuer/audience/key, stale timestamp, body/path/method mutation, invalid HMAC, replay, and nonce-store errors fail closed before KMS. Configuration, KMS, and DynamoDB failures fail closed. No Ed25519 or alternate-algorithm fallback.
+- Missing/invalid Access JWT, wrong Access issuer/audience/subject, expired assertion, JWKS outage, wrong HMAC issuer/audience/key, stale timestamp, body/path/method mutation, invalid HMAC, replay, and nonce-store errors fail closed before KMS. Configuration, KMS, and DynamoDB failures fail closed. No Ed25519 or alternate-algorithm fallback.
 
 ## Required environment
 
@@ -22,6 +22,9 @@ This package is the deployment composition layer for the existing provider-neutr
 - `ASTON_SIGNER_HMAC_PREVIOUS_KEY_ID` and `ASTON_SIGNER_HMAC_PREVIOUS_SECRET` — optional pair for a bounded overlap rotation; both must be set together and the IDs must differ
 - `ASTON_SIGNER_AUDIENCE` — exact signer service audience configured identically in Worker and Lambda
 - `ASTON_NONCE_TABLE_NAME` — one exact staging nonce table with `nonce` as its partition key and no TTL expiration
+- `ASTON_ACCESS_ISSUER` — exact HTTPS Cloudflare Access team issuer URL
+- `ASTON_ACCESS_AUDIENCE` — exact Access application audience tag
+- `ASTON_ACCESS_ALLOWED_SUBJECTS` — comma-separated exact `sub` values authorized for this signer; wildcard values are not supported
 
 ## Credential rotation (implementation; not provisioned)
 
