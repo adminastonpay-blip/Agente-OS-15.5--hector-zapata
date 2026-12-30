@@ -110,10 +110,6 @@ class_name = "AupcReceiptStore"
 name = "SOVEREIGN_ISSUER_IDENTITIES"
 class_name = "SovereignIssuerIdentityStore"
 
-[[previews.durable_objects.bindings]]
-name = "ML_DSA65_KEY_REGISTRY"
-class_name = "MlDsa65KeyRegistry"
-
 
 [[previews.vectorize]]
 binding = "VECTORIZE"
@@ -159,10 +155,6 @@ class_name = "AupcReceiptStore"
 [[durable_objects.bindings]]
 name = "SOVEREIGN_ISSUER_IDENTITIES"
 class_name = "SovereignIssuerIdentityStore"
-
-[[durable_objects.bindings]]
-name = "ML_DSA65_KEY_REGISTRY"
-class_name = "MlDsa65KeyRegistry"
 
 
 # —— Declarative DO class lifecycle (replaces [[migrations]]) ——

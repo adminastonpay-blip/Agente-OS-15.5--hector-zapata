@@ -39,7 +39,7 @@ if (!file) fail("usage: node scripts/verify-aston-dcpq-openssl.mjs <artifact.jso
 let opensslVersion;
 try { opensslVersion = execFileSync("openssl", ["version"], { encoding: "utf8" }).trim(); }
 catch { fail("OpenSSL is not installed"); }
-const match = opensslVersion.match(/OpenSSL\s+(\d+)\.(\\d+)\.(\\d+)/);
+const match = opensslVersion.match(/OpenSSL\s+(\d+)\.(\d+)\.(\d+)/);
 if (!match || Number(match[1]) < 3 || (Number(match[1]) === 3 && Number(match[2]) < 5)) {
   fail(`OpenSSL 3.5+ required; found ${opensslVersion}`);
 }

@@ -124,6 +124,29 @@ export function authorizeApiRequest(
       : { allowed: false, status: 403, error: "privileged_role_required" };
   }
 
+  // ML-DSA-65 key lifecycle uses narrowly scoped Cloudflare Access roles.
+  // These checks must run before the generic admin/executor write policy.
+  if (path === "/v1/ml-dsa65/keys/approve" ||
+      path === "/v1/ml-dsa65/keys/commit" ||
+      path === "/v1/ml-dsa65/keys/resolve") {
+    if (method !== "POST") return { allowed: true }; // route returns 405; no mutation occurs
+    if (identity.method === "public") {
+      return { allowed: false, status: 401, error: "authentication_required" };
+    }
+    if (identity.method !== "access" ||
+        identity.roles.includes("admin") || identity.roles.includes("executor")) {
+      return { allowed: false, status: 403, error: "privileged_role_required" };
+    }
+    const requiredRoles: Record<string, string[]> = {
+      "/v1/ml-dsa65/keys/approve": ["approver"],
+      "/v1/ml-dsa65/keys/commit": ["issuer_admin"],
+      "/v1/ml-dsa65/keys/resolve": ["issuer_admin", "approver", "issuer_auditor"],
+    };
+    return requiredRoles[path].some(role => identity.roles.includes(role))
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+
   // Policy mutation is a dedicated governance capability, not a generic
   // admin/executor write. The role must come from the verified identity.
   if (path === "/v1/access/policies" && method === "POST") {

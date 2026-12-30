@@ -193,3 +193,47 @@ test("provenance reservation quarantine is restricted to the dedicated Access is
     "issuer_admin role without the Access authentication method is insufficient",
   );
 });
+
+
+test("ML-DSA-65 lifecycle uses least-privilege Access roles before generic admin/executor writes", () => {
+  const endpoints = [
+    ["/v1/ml-dsa65/keys/approve", "approver"],
+    ["/v1/ml-dsa65/keys/commit", "issuer_admin"],
+    ["/v1/ml-dsa65/keys/resolve", "issuer_admin"],
+    ["/v1/ml-dsa65/keys/resolve", "approver"],
+    ["/v1/ml-dsa65/keys/resolve", "issuer_auditor"],
+  ] as const;
+  for (const [path, role] of endpoints) {
+    assert.deepEqual(decision(role, "POST", path), { allowed: true }, `${role} ${path}`);
+  }
+  for (const path of ["/v1/ml-dsa65/keys/approve", "/v1/ml-dsa65/keys/commit", "/v1/ml-dsa65/keys/resolve"]) {
+    for (const role of ["anonymous", "viewer", "executor", "admin", "policy_admin", "sensor", "apikey"]) {
+      const expected = role === "anonymous"
+        ? { allowed: false, status: 401, error: "authentication_required" }
+        : { allowed: false, status: 403, error: "privileged_role_required" };
+      assert.deepEqual(decision(role, "POST", path), expected, `${role} ${path}`);
+    }
+  }
+  assert.deepEqual(decision("issuer_admin", "POST", "/v1/ml-dsa65/keys/approve"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+  assert.deepEqual(decision("approver", "POST", "/v1/ml-dsa65/keys/commit"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+
+  const broadApprover: Identity = { ...identities.approver, roles: ["approver", "executor"] };
+  const broadIssuerAdmin: Identity = { ...identities.issuer_admin, roles: ["issuer_admin", "admin"] };
+  for (const identity of [broadApprover, broadIssuerAdmin]) {
+    for (const path of ["/v1/ml-dsa65/keys/approve", "/v1/ml-dsa65/keys/commit", "/v1/ml-dsa65/keys/resolve"]) {
+      assert.deepEqual(authorizeApiRequest(req("POST", path), path, identity), {
+        allowed: false, status: 403, error: "privileged_role_required",
+      }, `${identity.actor} must not carry broad admin/executor roles into ML-DSA lifecycle`);
+    }
+  }
+
+  const nonAccessApprover: Identity = { ...identities.apikey, roles: ["approver"] };
+  assert.deepEqual(authorizeApiRequest(req("POST", "/v1/ml-dsa65/keys/approve"),
+    "/v1/ml-dsa65/keys/approve", nonAccessApprover), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+});

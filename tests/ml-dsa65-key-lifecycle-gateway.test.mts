@@ -232,3 +232,36 @@ test("runtime gateway has no Ed25519 signing or downgrade path", () => {
   assert.equal(source.includes("Ed25519"), false);
   assert.equal(source.includes("ML-DSA-65"), true);
 });
+
+test("gateway binds requester attribution to the authenticated issuer_admin at commit", async () => {
+  const { env, events } = await fixture();
+  const declaredRequester = "claimed-issuer-admin";
+  const approvalId = "ref-requester-identity-binding";
+  const pending = await approve(
+    env, command("KEY_REGISTERED", "requester-binding-001"),
+    approvalId, approver, declaredRequester,
+  );
+  assert.equal(pending.response?.status, 201);
+
+  // A different authenticated administrator cannot commit an approval
+  // whose signed digest names another requester.
+  const mismatchedCommit = await commit(
+    env, pending.body.approved_command, pending.body.approval_token, approvalId, operator,
+  );
+  assert.equal(mismatchedCommit?.status, 403);
+  assert.equal(events.length, 0);
+
+  // The administrator whose authenticated Access identity matches the
+  // approved requester can commit; the ledger records that verified subject.
+  const authenticatedRequester = { ...operator, actor: declaredRequester };
+  const matchedCommit = await commit(
+    env, pending.body.approved_command, pending.body.approval_token, approvalId, authenticatedRequester,
+  );
+  assert.equal(matchedCommit?.status, 201);
+  const expectedActorDigest = Buffer.from(
+    await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(declaredRequester)),
+  ).toString("hex");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actor.actor_id, "access:" + expectedActorDigest);
+  assert.notEqual(events[0].actor.actor_id, events[0].approval.approver_id);
+});
