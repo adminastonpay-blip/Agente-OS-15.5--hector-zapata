@@ -8,7 +8,7 @@ class PutItemCommand {
   constructor(input: any) { this.input = input; }
 }
 class FakeDynamo {
-  items = new Map<string, number>();
+  items = new Set<string>();
   calls: any[] = [];
   fail: Error | undefined;
   async send(command: any) {
@@ -16,59 +16,60 @@ class FakeDynamo {
     if (this.fail) throw this.fail;
     const item = command.input.Item;
     const key = item.nonce.S;
-    const expiry = Number(item.expires_at.N);
-    const now = Number(command.input.ExpressionAttributeValues[":now"].N);
-    const current = this.items.get(key);
-    if (current !== undefined && current > now) {
+    if (this.items.has(key)) {
       const error = new Error("conditional check failed");
       error.name = "ConditionalCheckFailedException";
       throw error;
     }
-    this.items.set(key, expiry);
+    this.items.add(key);
     return {};
   }
 }
 
-test("DynamoDB nonce claim uses an atomic conditional PutItem and returns true once", async () => {
+test("DynamoDB nonce claim uses atomic insert-only condition and succeeds once", async () => {
   let now = 1_800_000_000_000;
   const client = new FakeDynamo();
   const store = new DynamoDbSignerNonceStore({
     tableName: "aston-signer-nonces", client, PutItemCommand, now: () => now,
   });
-  assert.equal(await store.claim(nonce, now + 120_000), true);
-  assert.equal(client.calls[0].ConditionExpression, "attribute_not_exists(nonce) OR expires_at <= :now");
+  assert.equal(await store.claim(nonce), true);
+  assert.equal(client.calls[0].ConditionExpression, "attribute_not_exists(nonce)");
   assert.equal(client.calls[0].TableName, "aston-signer-nonces");
-  assert.equal(await store.claim(nonce, now + 120_000), false);
+  assert.equal(client.calls[0].Item.nonce.S, nonce);
+  assert.equal(client.calls[0].Item.created_at.N, "1800000000");
+  assert.equal("expires_at" in client.calls[0].Item, false);
+  assert.equal("ExpressionAttributeValues" in client.calls[0], false);
+  assert.equal(await store.claim(nonce), false);
 });
 
-test("expired nonce can be reclaimed even before TTL garbage collection", async () => {
+test("a consumed request ID remains rejected after arbitrary elapsed time", async () => {
   let now = 1_800_000_000_000;
   const client = new FakeDynamo();
   const store = new DynamoDbSignerNonceStore({
     tableName: "aston-signer-nonces", client, PutItemCommand, now: () => now,
   });
-  assert.equal(await store.claim(nonce, now + 1_000), true);
-  now += 2_000;
-  assert.equal(await store.claim(nonce, now + 120_000), true);
+  assert.equal(await store.claim(nonce), true);
+  now += 365 * 24 * 60 * 60 * 1000;
+  assert.equal(await store.claim(nonce), false);
+  assert.equal(client.items.size, 1);
 });
 
 test("DynamoDB outages propagate and cannot be mistaken for a successful claim", async () => {
   const client = new FakeDynamo();
   client.fail = new Error("dynamodb unavailable");
   const store = new DynamoDbSignerNonceStore({
-    tableName: "aston-signer-nonces", client, PutItemCommand, now: () => 1_800_000_000_000,
+    tableName: "aston-signer-nonces", client, PutItemCommand,
   });
-  await assert.rejects(store.claim(nonce, 1_800_000_120_000), /dynamodb unavailable/);
+  await assert.rejects(store.claim(nonce), /dynamodb unavailable/);
 });
 
-test("invalid table names, nonce values and expired claims are rejected", async () => {
+test("invalid table names and nonce values are rejected", async () => {
   const client = new FakeDynamo();
   assert.throws(() => new DynamoDbSignerNonceStore({
     tableName: "bad/table", client, PutItemCommand,
   }), /nonce_table_name_invalid/);
   const store = new DynamoDbSignerNonceStore({
-    tableName: "aston-signer-nonces", client, PutItemCommand, now: () => 1_800_000_000_000,
+    tableName: "aston-signer-nonces", client, PutItemCommand,
   });
-  await assert.rejects(store.claim("not-a-uuid", 1_800_000_120_000), /nonce_claim_invalid/);
-  await assert.rejects(store.claim(nonce, 1_799_999_999_000), /nonce_claim_invalid/);
+  await assert.rejects(store.claim("not-a-uuid"), /nonce_claim_invalid/);
 });
