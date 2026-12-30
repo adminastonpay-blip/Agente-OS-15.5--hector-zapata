@@ -30,19 +30,11 @@ jobs:
           terraform_version: 1.9.8
           terraform_wrapper: false
 
-      - name: Temporary format diagnostic
-        run: |
-          terraform -chdir=infra/terraform/ml-dsa65-staging fmt -recursive
-          git diff -- infra/terraform/ml-dsa65-staging/main.tf
-
       - name: Terraform format
         run: terraform -chdir=infra/terraform/ml-dsa65-staging fmt -check -recursive
 
       - name: Terraform init without backend
         run: terraform -chdir=infra/terraform/ml-dsa65-staging init -backend=false -input=false
-
-      - name: Temporary provider lockfile diagnostic
-        run: cat infra/terraform/ml-dsa65-staging/.terraform.lock.hcl
 
       - name: Terraform validate
         run: terraform -chdir=infra/terraform/ml-dsa65-staging validate
