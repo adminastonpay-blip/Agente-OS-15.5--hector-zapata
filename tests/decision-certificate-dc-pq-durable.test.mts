@@ -75,7 +75,7 @@ test("durable DC-PQ issuer signs canonical domain-separated bytes using the inje
   const { signature: _signature, ...unsigned } = issued.certificate;
   assert.equal(calls.length, 1);
   assert.equal(new TextDecoder().decode(calls[0]),
-    "ASTON:DecisionCertificate:DC-PQ\\u0000" + canonicalJson(unsigned));
+    "ASTON:DecisionCertificate:DC-PQ\u0000" + canonicalJson(unsigned));
   assert.equal(issued.certificate.sig_alg, "ML-DSA-65");
   assert.equal(issued.trustKey.algorithm, "ML-DSA-65");
   assert.equal(issued.trustKey.issuer_id, descriptor.issuer_id);
