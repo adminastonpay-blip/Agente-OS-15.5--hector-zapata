@@ -5,10 +5,12 @@ on:
     branches:
       - feat/ml-dsa65-lambda-package-validation-20261230
       - fix/ml-dsa65-permanent-replay-tombstones-20261230
+      - feat/ml-dsa65-cloudflare-access-ingress-20261230
   pull_request:
     branches:
       - feat/ml-dsa65-lambda-http-adapter-20261230
       - feat/ml-dsa65-lambda-package-validation-20261230
+      - feat/ml-dsa65-signer-request-auth-20261230
 
 permissions:
   contents: read
