@@ -2,22 +2,22 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 resource "aws_kms_key" "ml_dsa65" {
-  description = "ASTON ML-DSA-65 staging signing key; never production."
+  description              = "ASTON ML-DSA-65 staging signing key; never production."
   customer_master_key_spec = "ML_DSA_65"
-  key_usage = "SIGN_VERIFY"
-  deletion_window_in_days = 30
-  is_enabled = true
-  tags = { Purpose = "ML-DSA-65-staging-signing" }
+  key_usage                = "SIGN_VERIFY"
+  deletion_window_in_days  = 30
+  is_enabled               = true
+  tags                     = { Purpose = "ML-DSA-65-staging-signing" }
 }
 resource "aws_kms_alias" "ml_dsa65" {
-  name = "alias/aston/ml-dsa65/staging"
+  name          = "alias/aston/ml-dsa65/staging"
   target_key_id = aws_kms_key.ml_dsa65.key_id
 }
 
 resource "aws_dynamodb_table" "nonces" {
-  name = var.nonce_table_name
+  name         = var.nonce_table_name
   billing_mode = "PAY_PER_REQUEST"
-  hash_key = "nonce"
+  hash_key     = "nonce"
   attribute {
     name = "nonce"
     type = "S"
@@ -28,16 +28,16 @@ resource "aws_dynamodb_table" "nonces" {
 }
 
 resource "aws_cloudwatch_log_group" "authorizer" {
-  name = "/aws/lambda/${var.authorizer_lambda_name}"
+  name              = "/aws/lambda/${var.authorizer_lambda_name}"
   retention_in_days = 14
 }
 
 resource "aws_iam_role" "authorizer" {
-  name = "${var.name_prefix}-authorizer"
+  name               = "${var.name_prefix}-authorizer"
   assume_role_policy = file("${path.module}/policies/lambda-trust.json")
 }
 resource "aws_iam_role" "signer" {
-  name = "${var.name_prefix}-signer"
+  name               = "${var.name_prefix}-signer"
   assume_role_policy = file("${path.module}/policies/lambda-trust.json")
 }
 resource "aws_iam_role_policy" "authorizer_logs" {
@@ -51,15 +51,15 @@ resource "aws_iam_role_policy" "signer" {
   name = "${var.name_prefix}-signer-runtime"
   role = aws_iam_role.signer.id
   policy = templatefile("${path.module}/policies/signer-runtime.json.tftpl", {
-    kms_key_arn = aws_kms_key.ml_dsa65.arn
+    kms_key_arn     = aws_kms_key.ml_dsa65.arn
     nonce_table_arn = aws_dynamodb_table.nonces.arn
   })
 }
 
 resource "aws_apigatewayv2_api" "signer" {
-  name = "${var.name_prefix}-http"
+  name          = "${var.name_prefix}-http"
   protocol_type = "HTTP"
-  description = "Single staging ingress for the ASTON ML-DSA-65 signer."
+  description   = "Single staging ingress for the ASTON ML-DSA-65 signer."
 }
 locals {
   authorizer_identity_sources = [
@@ -75,68 +75,68 @@ locals {
     "$request.header.x-aston-signature",
   ]
   authorizer_invoke_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
-  signer_lambda_arn = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
+  signer_lambda_arn     = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
 }
 resource "aws_apigatewayv2_authorizer" "signer" {
-  api_id = aws_apigatewayv2_api.signer.id
-  name = "${var.name_prefix}-request-authorizer"
-  authorizer_type = "REQUEST"
-  authorizer_uri = local.authorizer_invoke_arn
+  api_id                            = aws_apigatewayv2_api.signer.id
+  name                              = "${var.name_prefix}-request-authorizer"
+  authorizer_type                   = "REQUEST"
+  authorizer_uri                    = local.authorizer_invoke_arn
   authorizer_payload_format_version = "2.0"
-  enable_simple_responses = true
-  authorizer_result_ttl_in_seconds = 0
-  identity_sources = local.authorizer_identity_sources
+  enable_simple_responses           = true
+  authorizer_result_ttl_in_seconds  = 0
+  identity_sources                  = local.authorizer_identity_sources
 }
 resource "aws_apigatewayv2_integration" "signer" {
-  api_id = aws_apigatewayv2_api.signer.id
-  integration_type = "AWS_PROXY"
-  integration_method = "POST"
-  integration_uri = local.signer_lambda_arn
+  api_id                            = aws_apigatewayv2_api.signer.id
+  integration_type       = "AWS_PROXY"
+  integration_method     = "POST"
+  integration_uri        = local.signer_lambda_arn
   payload_format_version = "2.0"
-  timeout_milliseconds = 29000
+  timeout_milliseconds   = 29000
 }
 resource "aws_apigatewayv2_route" "sign" {
-  api_id = aws_apigatewayv2_api.signer.id
-  route_key = "POST /v1/sign"
-  target = "integrations/${aws_apigatewayv2_integration.signer.id}"
+  api_id                            = aws_apigatewayv2_api.signer.id
+  route_key          = "POST /v1/sign"
+  target             = "integrations/${aws_apigatewayv2_integration.signer.id}"
   authorization_type = "CUSTOM"
-  authorizer_id = aws_apigatewayv2_authorizer.signer.id
+  authorizer_id      = aws_apigatewayv2_authorizer.signer.id
 }
 resource "aws_apigatewayv2_route" "descriptor" {
-  api_id = aws_apigatewayv2_api.signer.id
-  route_key = "GET /v1/descriptor"
-  target = "integrations/${aws_apigatewayv2_integration.signer.id}"
+  api_id                            = aws_apigatewayv2_api.signer.id
+  route_key          = "GET /v1/descriptor"
+  target             = "integrations/${aws_apigatewayv2_integration.signer.id}"
   authorization_type = "CUSTOM"
-  authorizer_id = aws_apigatewayv2_authorizer.signer.id
+  authorizer_id      = aws_apigatewayv2_authorizer.signer.id
 }
 resource "aws_apigatewayv2_stage" "staging" {
-  api_id = aws_apigatewayv2_api.signer.id
-  name = "staging"
+  api_id                            = aws_apigatewayv2_api.signer.id
+  name        = "staging"
   auto_deploy = true
 }
 
 # Lambda permissions remain gated until the separately deployed functions exist.
 resource "aws_lambda_permission" "authorizer_from_api_gateway" {
-  count = var.enable_lambda_permissions ? 1 : 0
-  statement_id = "AllowOnlyThisApiGatewayAuthorizer"
-  action = "lambda:InvokeFunction"
+  count         = var.enable_lambda_permissions ? 1 : 0
+  statement_id  = "AllowOnlyThisApiGatewayAuthorizer"
+  action        = "lambda:InvokeFunction"
   function_name = var.authorizer_lambda_name
-  principal = "apigateway.amazonaws.com"
-  source_arn = "${aws_apigatewayv2_api.signer.execution_arn}/authorizers/${aws_apigatewayv2_authorizer.signer.id}"
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.signer.execution_arn}/authorizers/${aws_apigatewayv2_authorizer.signer.id}"
 }
 resource "aws_lambda_permission" "signer_from_sign_route" {
-  count = var.enable_lambda_permissions ? 1 : 0
-  statement_id = "AllowOnlyThisApiGatewaySignRoute"
-  action = "lambda:InvokeFunction"
+  count         = var.enable_lambda_permissions ? 1 : 0
+  statement_id  = "AllowOnlyThisApiGatewaySignRoute"
+  action        = "lambda:InvokeFunction"
   function_name = var.signer_lambda_name
-  principal = "apigateway.amazonaws.com"
-  source_arn = "${aws_apigatewayv2_api.signer.execution_arn}/staging/POST/v1/sign"
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.signer.execution_arn}/staging/POST/v1/sign"
 }
 resource "aws_lambda_permission" "signer_from_descriptor_route" {
-  count = var.enable_lambda_permissions ? 1 : 0
-  statement_id = "AllowOnlyThisApiGatewayDescriptorRoute"
-  action = "lambda:InvokeFunction"
+  count         = var.enable_lambda_permissions ? 1 : 0
+  statement_id  = "AllowOnlyThisApiGatewayDescriptorRoute"
+  action        = "lambda:InvokeFunction"
   function_name = var.signer_lambda_name
-  principal = "apigateway.amazonaws.com"
-  source_arn = "${aws_apigatewayv2_api.signer.execution_arn}/staging/GET/v1/descriptor"
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.signer.execution_arn}/staging/GET/v1/descriptor"
 }
