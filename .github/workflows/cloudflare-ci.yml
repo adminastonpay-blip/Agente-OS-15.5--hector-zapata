@@ -18,6 +18,7 @@ on:
       - feat/ml-dsa65-runtime-gateway-binding-20261230
       - feat/ml-dsa65-durable-dc-pq-issuer-20261230
       - feat/aws-kms-ml-dsa65-runtime-bridge-20261230
+      - fix/ml-dsa65-least-privilege-worker-e2e-20261230
   workflow_dispatch:
 
 permissions:
