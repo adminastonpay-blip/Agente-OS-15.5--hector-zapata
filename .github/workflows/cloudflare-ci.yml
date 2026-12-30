@@ -8,10 +8,12 @@ on:
       - feat/rag-tenant-isolation
       - aston/centralized-inference-gate
       - feat/q05-2-2-authenticated-issuer-gateway-v2
+      - feat/ml-dsa65-runtime-gateway-binding-20261230
   pull_request:
     branches:
       - main
       - 'security/**'
+      - feat/ml-dsa65-durable-dc-pq-issuer-20261230
   workflow_dispatch:
 
 permissions:
@@ -108,6 +110,9 @@ jobs:
 
       - name: DC-PQ authenticated registry and independent verification boundary tests
         run: npm run test:ml-dsa65-dc-pq-e2e
+
+      - name: Authenticated ML-DSA-65 key lifecycle gateway and anti-downgrade tests
+        run: npm run test:ml-dsa65-key-lifecycle-gateway
 
       - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
         run: npm run test:recovery-journal-d1-integration

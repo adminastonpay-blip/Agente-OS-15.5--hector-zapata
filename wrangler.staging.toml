@@ -51,6 +51,10 @@ class_name = "AupcReceiptStore"
 name = "SOVEREIGN_ISSUER_IDENTITIES"
 class_name = "SovereignIssuerIdentityStore"
 
+[[durable_objects.bindings]]
+name = "ML_DSA65_KEY_REGISTRY"
+class_name = "MlDsa65KeyRegistry"
+
 # The new Worker name gives this staging deployment isolated DO namespaces.
 [exports.SafetyInterlock]
 type = "durable-object"
@@ -61,6 +65,10 @@ type = "durable-object"
 storage = "sqlite"
 
 [exports.SovereignIssuerIdentityStore]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.MlDsa65KeyRegistry]
 type = "durable-object"
 storage = "sqlite"
 

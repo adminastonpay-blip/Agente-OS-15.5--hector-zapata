@@ -61,7 +61,8 @@
     "test:recovery-journal-d1-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/recovery-journal-d1.integration.test.mts",
     "test:recovery-workflow-runtime": "vitest run --config vitest.recovery-workflow.config.mts",
     "test:ml-dsa65-durable-dc-pq-issuer": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-dc-pq-durable.test.mts",
-    "test:ml-dsa65-dc-pq-e2e": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-dc-pq-e2e.test.mts"
+    "test:ml-dsa65-dc-pq-e2e": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-dc-pq-e2e.test.mts",
+    "test:ml-dsa65-key-lifecycle-gateway": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-key-lifecycle-gateway.test.mts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",

@@ -497,3 +497,28 @@ test("Q0.5: rotation cannot replace a key from another issuer or tenant", async 
   assert.equal(rejected.status, 409);
   assert.equal((await rejected.json() as any).error, "mldsa65_registry_key_transition_invalid");
 });
+
+test("Q0.5.3: exposes durable registry head and rejects reused two-person approval references", async () => {
+  const { registry, sql } = createRegistry();
+  const head = await registry.fetch(new Request("https://registry.test/v1/events/head"));
+  assert.equal(head.status, 200);
+  assert.deepEqual(await head.json(), { ok: true, version: 0, event_hash: null });
+
+  const firstEvent = await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-alpha", "mldsa65-key-001");
+  assert.equal((await post(registry, "/v1/events/append", firstEvent)).status, 201);
+  const currentHead = await registry.fetch(new Request("https://registry.test/v1/events/head"));
+  const headBody = await currentHead.json() as any;
+  assert.equal(headBody.version, 1);
+  assert.equal(typeof headBody.event_hash, "string");
+
+  const replayedApproval = await makeEvent("KEY_REGISTERED", 2, headBody.event_hash,
+    "tenant-alpha", "issuer-alpha", "mldsa65-key-002");
+  replayedApproval.approval.reference = firstEvent.approval.reference;
+  const { approval, ...rest } = replayedApproval;
+  const { command_digest: _digest, ...approvedFields } = approval;
+  replayedApproval.approval.command_digest = await sha(canonical({ ...rest, approval: approvedFields }));
+  const replay = await post(registry, "/v1/events/append", replayedApproval);
+  assert.equal(replay.status, 409);
+  assert.equal((await replay.json() as any).error, "mldsa65_approval_reference_replayed");
+  assert.equal(sql.rows.length, 1);
+});
