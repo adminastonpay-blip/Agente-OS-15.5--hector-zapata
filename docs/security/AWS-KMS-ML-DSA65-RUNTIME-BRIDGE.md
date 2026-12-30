@@ -1,11 +1,11 @@
 # ASTON AWS KMS ML-DSA-65 Runtime Bridge
 
-Status: Worker-side request-bound HMAC signer and provider-neutral Lambda verifier implemented on the isolated Draft PR branch; CI validation is pending. This is code-level evidence only. No AWS resources, credentials, Lambda, API Gateway, KMS key, Cloudflare secrets, bindings, or deployments have been created.
+Status: request-bound HMAC v2 with credential key IDs, active/previous overlap verification, and local Cloudflare workerd interoperability tests implemented on isolated Draft PR branches. CI passed for the current workerd test commit. This is local-runtime/code evidence only; no AWS resources, real credentials, Lambda, API Gateway, KMS key, Cloudflare secrets, bindings, or deployments have been created.
 
 ## Trust topology
 
 1. ASTON Worker calls a fixed HTTPS signer endpoint using a request-bound HMAC-SHA-256 envelope; the shared workload secret is never transmitted.
-2. The envelope binds protocol version, Worker issuer, exact signer audience, exact staging key ARN, HTTP method/path, issued-at time, UUIDv4 nonce and SHA-256 of the exact raw body bytes. Lambda verifies the MAC with Web Crypto, checks freshness and atomically consumes the nonce before parsing the body or invoking KMS.
+2. The v2 envelope binds protocol version, HMAC credential key ID, Worker issuer, exact signer audience, exact staging key ARN, HTTP method/path, issued-at time, UUIDv4 nonce and SHA-256 of the exact raw body bytes. The Lambda accepts an active credential and, only during a bounded rotation window, one explicitly configured previous credential. Lambda verifies the MAC with Web Crypto, checks freshness and atomically consumes the nonce before parsing the body or invoking KMS.
 3. The endpoint must be fronted by Cloudflare Access service authentication and an origin policy that prevents direct public bypass. HMAC authenticates the service workload, not a human identity or non-repudiation.
 4. The AWS Lambda execution role is the only principal allowed to call DescribeKey, GetPublicKey, and Sign on one exact staging key ARN.
 5. AWS KMS owns the asymmetric private key. Only public DER-SPKI and its SHA-256 fingerprint leave KMS.
@@ -25,10 +25,10 @@ The Worker has no AWS access key, AWS SDK credential, private key, KMS administr
 
 ## HTTP protocol
 
-- GET /v1/descriptor: HMAC-authenticated public metadata; validates key state, spec, usage, signing algorithm and public SPKI fingerprint.
-- POST /v1/sign: HMAC-authenticated request with UUIDv4 request ID, base64 payload, SHA-256 payload digest, exact key ARN, algorithm and RAW mode.
+- GET /v1/descriptor: HMAC-v2-authenticated public metadata; validates key state, spec, usage, signing algorithm and public SPKI fingerprint.
+- POST /v1/sign: HMAC-v2-authenticated request with UUIDv4 request ID, base64 payload, SHA-256 payload digest, exact key ARN, algorithm and RAW mode.
 - Rejections for wrong issuer/audience/key, stale timestamp, invalid MAC, altered body, path/method substitution, replay or nonce-store outage must happen before KMS. Tests spy on KMS to assert zero calls for invalid requests.
-- Signer atomically claims request ID in a durable nonce store before invoking KMS. A duplicate claim returns 409. The nonce store must be a durable conditional-write implementation (for example DynamoDB with TTL); in-memory Lambda state is not acceptable.
+- Signer atomically claims request ID in a durable nonce store before invoking KMS. A duplicate claim returns 409. The nonce store must be a durable conditional-write implementation (for example DynamoDB with no TTL deletion of replay tombstones); in-memory Lambda state is not acceptable.
 - Response binds the same request ID, payload digest, key ARN, algorithm and message type to the base64 signature.
 - All non-2xx responses, timeouts, malformed JSON, metadata mismatch, replay, digest mismatch, malformed signature or KMS exception reject issuance. There is no alternate algorithm and no Ed25519 fallback.
 
@@ -69,4 +69,4 @@ No permission for any of these actions is implied by authorization to implement 
 
 ## HMAC configuration (not provisioned)
 
-The Lambda expects `ASTON_SIGNER_HMAC_SECRET` (at least 32 UTF-8 bytes) and `ASTON_SIGNER_AUDIENCE`; the Worker receives the same secret independently through its secret binding, plus its configured issuer, audience and exact key ARN. The secret is never placed in source, PR text, CI variables, or request headers. Credential rotation overlap and live Cloudflare Workers runtime vectors remain pending; no secret has been created or changed.
+The Lambda expects `ASTON_SIGNER_HMAC_KEY_ID`, `ASTON_SIGNER_HMAC_SECRET` (at least 32 UTF-8 bytes), and `ASTON_SIGNER_AUDIENCE`. An optional previous credential is configured only as the complete pair `ASTON_SIGNER_HMAC_PREVIOUS_KEY_ID` and `ASTON_SIGNER_HMAC_PREVIOUS_SECRET`. The Worker signs only with the active credential; Lambda accepts the previous one only during an explicit overlap window. The secret is never placed in source, PR text, CI variables, or request headers. No secret has been created or changed. Local workerd tests verify the v2 fixed vector and overlap acceptance; this is not a deployed Cloudflare or AWS integration test.
