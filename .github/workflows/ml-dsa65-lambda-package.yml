@@ -59,6 +59,9 @@ jobs:
       - name: Run permanent replay-tombstone tests
         run: node --experimental-strip-types --test tests/aws-kms-dynamodb-nonce-store.test.mts
 
+      - name: Run request-bound HMAC and pre-KMS rejection tests
+        run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-remote-signer.test.mts
+
       - name: Build Lambda handler
         run: npm run build --prefix lambda/ml-dsa65-signer
 

@@ -7,9 +7,9 @@ This package is the deployment composition layer for the existing provider-neutr
 - AWS Lambda Node.js 22, API Gateway HTTP API v2 or Lambda Function URL event envelope.
 - AWS SDK for JavaScript v3 KMSClient and DynamoDBClient.
 - Credentials come only from the Lambda execution role / default AWS credential provider chain. Static access keys are not read.
-- The runtime validates the exact KMS key profile before returning a descriptor or signing.
+- The runtime verifies a request-bound HMAC-SHA-256 envelope before returning a descriptor or signing. The signature binds protocol version, issuer, audience, exact KMS key ARN, HTTP method, canonical path, issued-at time, UUIDv4 nonce, and SHA-256 of the exact raw body bytes. The nonce is atomically consumed in DynamoDB before any KMS operation.
 - DynamoDB conditional PutItem with `attribute_not_exists(nonce)` permanently consumes each request ID before KMS is called. The nonce table must not have TTL configured: removing a tombstone would reopen replay.
-- Configuration, KMS, and DynamoDB failures fail closed. No Ed25519 or alternate-algorithm fallback.
+- Wrong issuer/audience/key, stale timestamp, body/path/method mutation, invalid HMAC, replay, and nonce-store errors fail closed before KMS. Configuration, KMS, and DynamoDB failures fail closed. No Ed25519 or alternate-algorithm fallback.
 
 ## Required environment
 
@@ -17,7 +17,8 @@ This package is the deployment composition layer for the existing provider-neutr
 - `ASTON_KMS_KEY_ARN` — one exact staging ML_DSA_65 key ARN
 - `ASTON_ISSUER_ID`
 - `ASTON_KEY_ID`
-- `ASTON_SIGNER_SERVICE_TOKEN` — inject from the deployment secret manager
+- `ASTON_SIGNER_HMAC_SECRET` — at least 32 UTF-8 bytes; provision independently in Worker and Lambda secret stores, never commit or transmit it
+- `ASTON_SIGNER_AUDIENCE` — exact signer service audience configured identically in Worker and Lambda
 - `ASTON_NONCE_TABLE_NAME` — one exact staging nonce table with `nonce` as its partition key and no TTL expiration
 
 ## Build and package

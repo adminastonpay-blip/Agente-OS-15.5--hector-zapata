@@ -3,6 +3,7 @@
  * Bind an AWS SDK v3 KMS client and a durable nonce store at deployment time.
  * This module never provisions keys and never exports private key material.
  */
+import { verifySignerRequestAuth, type SignerRequestAuthConfig } from "./signer-request-auth";
 import {
   AWS_KMS_ML_DSA_65_KEY_SPEC, AWS_KMS_ML_DSA_65_SIGNING_ALGORITHM,
   assertAwsKmsRawPayload, assertMlDsa65Signature,
@@ -18,7 +19,7 @@ export interface KmsRuntimePort {
     KeyId?: string; SigningAlgorithm?: string; Signature?: Uint8Array;
   }>;
 }
-export interface SignerRuntimeConfig { keyArn: string; issuerId: string; keyId: string; serviceToken: string; }
+export interface SignerRuntimeConfig { keyArn: string; issuerId: string; keyId: string; audience: string; authSecret: string; now?: () => number; }
 export interface SignerNonceStore { claim(nonce: string): Promise<boolean>; }
 export interface SignerRuntimeDependencies { kms: KmsRuntimePort; nonces: SignerNonceStore; }
 
@@ -37,24 +38,21 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
-function authorized(request: Request, token: string): boolean {
-  const header = request.headers.get("authorization") ?? "";
-  if (!header.startsWith("Bearer ")) return false;
-  const supplied = header.slice(7);
-  if (supplied.length !== token.length) return false;
-  let diff = 0; for (let i = 0; i < token.length; i++) diff |= supplied.charCodeAt(i) ^ token.charCodeAt(i);
-  return diff === 0;
-}
-
 export function createAwsKmsMlDsa65RuntimeHandler(
   config: SignerRuntimeConfig, dependencies: SignerRuntimeDependencies,
 ): (request: Request) => Promise<Response> {
   if (!/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
-      !config.serviceToken || config.serviceToken.length < 24)
+      !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 || !config.audience)
     throw new TypeError("signer_runtime_configuration_invalid");
+  const authConfig: SignerRequestAuthConfig = { secret: config.authSecret, issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn, now: config.now };
   return async (request: Request): Promise<Response> => {
-    if (!authorized(request, config.serviceToken)) return json({ error: "unauthorized" }, 401);
     const path = new URL(request.url).pathname;
+    let rawBody: Uint8Array;
+    try { rawBody = new Uint8Array(await request.arrayBuffer()); } catch { return json({ error: "unauthorized" }, 401); }
+    try {
+      const authenticated = await verifySignerRequestAuth(request, rawBody, authConfig, nonce => dependencies.nonces.claim(nonce));
+      if (!authenticated) return json({ error: "unauthorized" }, 401);
+    } catch { return json({ error: "unauthorized" }, 401); }
     if (request.method === "GET" && path === "/v1/descriptor") {
       try {
         const [description, publicKey] = await Promise.all([
@@ -82,7 +80,7 @@ export function createAwsKmsMlDsa65RuntimeHandler(
     }
     if (request.method !== "POST" || path !== "/v1/sign") return json({ error: "not_found" }, 404);
     try {
-      const body: unknown = await request.json();
+      const body: unknown = JSON.parse(new TextDecoder().decode(rawBody));
       if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "invalid_request" }, 400);
       const item = body as Record<string, unknown>;
       if (typeof item.request_id !== "string" ||

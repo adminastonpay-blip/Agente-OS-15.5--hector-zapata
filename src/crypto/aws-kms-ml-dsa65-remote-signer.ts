@@ -3,6 +3,7 @@
  * The Worker holds only the endpoint and a service-authentication secret.
  * AWS credentials and ML-DSA private key material remain in AWS/KMS.
  */
+import { createSignerRequestAuthHeaders } from "./signer-request-auth";
 import {
   assertAwsKmsMlDsa65Descriptor, assertAwsKmsRawPayload, assertMlDsa65Signature,
   type AwsKmsMlDsa65SignerDescriptor, type DurableMlDsa65Signer,
@@ -14,7 +15,7 @@ export class RemoteMlDsa65SignerError extends Error {
   }
 }
 export interface RemoteMlDsa65SignerConfig {
-  endpoint: string; serviceToken: string; issuerId: string; keyId: string;
+  endpoint: string; authSecret: string; issuerId: string; keyId: string; audience: string; keyArn: string;
   fetchImpl?: typeof fetch; timeoutMs?: number;
 }
 function base64(bytes: Uint8Array): string {
@@ -38,17 +39,24 @@ function parseDescriptor(value: unknown, config: RemoteMlDsa65SignerConfig): Aws
 export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65SignerConfig): Promise<DurableMlDsa65Signer> {
   let endpoint: URL;
   try { endpoint = new URL(config.endpoint); } catch { throw new RemoteMlDsa65SignerError("SIGNER_CONFIG_INVALID"); }
-  if (endpoint.protocol !== "https:" || !config.serviceToken || config.serviceToken.length < 24 ||
+  if (endpoint.protocol !== "https:" || !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 || !config.audience ||
+      !/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.issuerId) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.keyId))
     throw new RemoteMlDsa65SignerError("SIGNER_CONFIG_INVALID");
   const request = config.fetchImpl ?? fetch;
-  const call = async (path: string, body?: unknown): Promise<Record<string, unknown>> => {
+  const call = async (path: string, body?: Uint8Array): Promise<Record<string, unknown>> => {
     try {
-      const response = await request(new URL(path, endpoint), {
-        method: body === undefined ? "GET" : "POST",
-        headers: { authorization: "Bearer " + config.serviceToken, "content-type": "application/json", accept: "application/json" },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      const url = new URL(path, endpoint);
+      const method = body === undefined ? "GET" : "POST";
+      const bytes = body ?? new Uint8Array();
+      const authHeaders = await createSignerRequestAuthHeaders(
+        { secret: config.authSecret, issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn },
+        method, url.pathname, bytes,
+      );
+      const response = await request(url, {
+        method, headers: { ...authHeaders, "content-type": "application/json", accept: "application/json" },
+        ...(body === undefined ? {} : { body: new TextDecoder().decode(body) }),
         signal: AbortSignal.timeout(config.timeoutMs ?? 5000), redirect: "error",
       });
       if (!response.ok) throw new Error("remote_signer_rejected");
@@ -58,6 +66,7 @@ export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65Signe
     } catch { throw new RemoteMlDsa65SignerError("SIGNER_UNAVAILABLE"); }
   };
   const descriptor = parseDescriptor(await call("/v1/descriptor"), config);
+  if (descriptor.provider_key_ref !== config.keyArn) throw new RemoteMlDsa65SignerError("SIGNER_DESCRIPTOR_INVALID");
   if (await sha256Hex(fromBase64(descriptor.public_key_spki_der_b64)) !== descriptor.public_key_fingerprint_sha256)
     throw new RemoteMlDsa65SignerError("SIGNER_DESCRIPTOR_INVALID");
   return Object.freeze({
@@ -67,10 +76,11 @@ export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65Signe
       const bytes = new Uint8Array(payload);
       const digest = await sha256Hex(bytes);
       const requestId = crypto.randomUUID();
-      const response = await call("/v1/sign", {
+      const body = new TextEncoder().encode(JSON.stringify({
         request_id: requestId, payload_b64: base64(bytes), payload_sha256: digest,
         message_type: "RAW", signing_algorithm: "ML_DSA_SHAKE_256", key_arn: descriptor.provider_key_ref,
-      });
+      }));
+      const response = await call("/v1/sign", body);
       if (response.request_id !== requestId || response.payload_sha256 !== digest ||
           response.key_arn !== descriptor.provider_key_ref || response.signing_algorithm !== "ML_DSA_SHAKE_256" ||
           response.message_type !== "RAW")

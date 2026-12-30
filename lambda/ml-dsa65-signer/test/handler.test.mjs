@@ -9,7 +9,8 @@ test("built Lambda entrypoint fails closed when required runtime configuration i
     "ASTON_KMS_KEY_ARN",
     "ASTON_ISSUER_ID",
     "ASTON_KEY_ID",
-    "ASTON_SIGNER_SERVICE_TOKEN",
+    "ASTON_SIGNER_HMAC_SECRET",
+    "ASTON_SIGNER_AUDIENCE",
     "ASTON_NONCE_TABLE_NAME",
   ];
   const previous = new Map(required.map((name) => [name, process.env[name]]));
