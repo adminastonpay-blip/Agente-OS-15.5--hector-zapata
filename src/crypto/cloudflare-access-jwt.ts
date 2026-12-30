@@ -47,7 +47,7 @@ function cacheMaxAge(response: Response, configured: number): number {
 export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtConfig): CloudflareAccessVerifier {
   let issuer: URL;
   try { issuer = new URL(config.issuer); } catch { throw new TypeError("access_issuer_invalid"); }
-  if (issuer.protocol !== "https:" || issuer.username || issuer.password || issuer.search || issuer.hash ||
+  if (issuer.protocol !== "https:" || issuer.pathname !== "/" || issuer.username || issuer.password || issuer.search || issuer.hash ||
       !config.audience.trim() || !Array.isArray(config.allowedSubjects) || config.allowedSubjects.length === 0 ||
       config.allowedSubjects.some(subject => typeof subject !== "string" || !subject.trim()))
     throw new TypeError("access_ingress_configuration_invalid");
@@ -59,6 +59,7 @@ export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtCon
   let keys = new Map<string, CryptoKey>();
   let expiresAt = 0;
   let refresh: Promise<void> | undefined;
+  let lastUnknownKidRefreshAt = 0;
 
   async function loadKeys(force: boolean): Promise<void> {
     if (!force && keys.size > 0 && now() < expiresAt) return;
@@ -70,7 +71,7 @@ export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtCon
       });
       if (!response.ok) throw new Error("access_jwks_unavailable");
       const document: unknown = await response.json();
-      if (!isRecord(document) || !Array.isArray(document.keys)) throw new Error("access_jwks_invalid");
+      if (!isRecord(document) || !Array.isArray(document.keys) || document.keys.length > 32) throw new Error("access_jwks_invalid");
       const next = new Map<string, CryptoKey>();
       for (const candidate of document.keys) {
         if (!isRecord(candidate) || candidate.kty !== "RSA" || candidate.alg !== "RS256" ||
@@ -79,6 +80,7 @@ export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtCon
         const key = await crypto.subtle.importKey(
           "jwk", candidate as JsonWebKey, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"],
         );
+        if (next.has(candidate.kid)) throw new Error("access_jwks_duplicate_kid");
         next.set(candidate.kid, key);
       }
       if (next.size === 0) throw new Error("access_jwks_no_usable_keys");
@@ -111,6 +113,9 @@ export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtCon
         await loadKeys(false);
         let key = keys.get(header.kid);
         if (!key) {
+          const refreshNow = now();
+          if (refreshNow - lastUnknownKidRefreshAt < 5000) return false;
+          lastUnknownKidRefreshAt = refreshNow;
           await loadKeys(true);
           key = keys.get(header.kid);
         }
