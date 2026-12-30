@@ -9,7 +9,7 @@
 
 | Requisito / propiedad | Control ASTON | Ubicación / componente conocido | Prueba o ejecución | Evidencia | Estado demostrado | Riesgo pendiente / límite |
 |---|---|---|---|---|---|---|
-| Persistencia y recuperación de ejecuciones | Journal durable; recuperación en invocación nueva | RecoveryWorkflow; adaptador D1; `recovery_workflow_journal`; workflow `recovery-workflow-staging-validation.yml` | Run [#52652997456](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52652997456), commit `f1f35738d11018cccbc1a98a736438c41c7408ac` | Cinco controles PASS; recuperación posterior al commit durable | **Staging-validated** | Interrupción lógica controlada, no crash abrupto real; no demuestra recuperación regional ni producción |
+| Persistencia y recuperación de ejecuciones | Journal durable; recuperación en invocación nueva | RecoveryWorkflow; adaptador D1; `recovery_workflow_journal`; workflow `recovery-workflow-staging-validation.yml` | Runs [#52652997456](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52652997456) and [#52659163191](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52659163191); repeat run on `main` at commit `58c46c3c3bd44d94bfa69ce0e1df9b34c9fab2cf` | Cinco controles PASS; recuperación posterior al commit durable | **Staging-validated** | Interrupción lógica controlada, no crash abrupto real; no demuestra recuperación regional ni producción |
 | Idempotencia y conflicto | Reintento no duplica; payload distinto con misma identidad se rechaza | RecoveryWorkflow / journal | Run #52652997456 | Logs de retry sin fila duplicada y conflicto rechazado | **Staging-validated** | Repetir en nuevos escenarios y ampliar cobertura de concurrencia/operación |
 | Aislamiento multi-tenant | Lecturas/listados limitados al tenant | RecoveryWorkflow; pruebas de aislamiento | Run #52652997456 | Lecturas cruzadas nulas y ausencia de IDs ajenos en listados | **Staging-validated** | No equivale a evaluación independiente completa de todas las rutas multi-tenant |
 | Integridad de evidencia | Digest SHA-256 y rechazo de payload alterado | RecoveryWorkflow / validación de digest | Run #52652997456 | Alteración detectada; digest mismatch; payload original restaurado | **Staging-validated** | No es una auditoría criptográfica independiente del diseño completo |
@@ -24,7 +24,7 @@
 
 ## 2. Evidencias primarias disponibles
 
-1. RecoveryWorkflow staging: [run #52652997456](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52652997456), commit `f1f35738d11018cccbc1a98a736438c41c7408ac`.
+1. RecoveryWorkflow staging: initial run [#52652997456](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52652997456), followed by repeat run [#52659163191](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52659163191) on `main`, commit `58c46c3c3bd44d94bfa69ce0e1df9b34c9fab2cf`.
 2. Aprobación humana: [run #52478804363](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52478804363), commit de rama de pruebas `eefadf97b2c58481de0dbb7e4dfecf0b96ef5ee5`.
 3. Runbook de demo: [PR #409](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/pull/409), merge commit `6b1acea9d2f8099f3e24525cd7826cd1c0c051eb`.
 4. Procedencia histórica: PR #289, merge commit `81b4ffa` (adjuntar URL de ejecución y artefactos exactos antes de la presentación).
@@ -41,8 +41,8 @@
 
 ## 4. Acciones para cerrar el expediente
 
-- [ ] Repetir RecoveryWorkflow staging sobre el SHA de `main` que se usará en la demo y guardar run, job y logs completos.
-- [ ] Ensayo por una persona distinta del autor siguiendo el runbook, registrando incidencias y duración.
+- [x] Repetir RecoveryWorkflow staging sobre `main` en el SHA `58c46c3c3bd44d94bfa69ce0e1df9b34c9fab2cf`; run #52659163191, job `162962900565`, cinco controles PASS y cleanup verificado. Repetir de nuevo si cambia el SHA candidato de la demo.
+- [ ] Ensayo por una persona distinta del autor siguiendo el runbook, registrando incidencias y duración (Issue #411 abierto, sin asignar; ingeniero aún pendiente).
 - [ ] Completar enlaces exactos de CI/commits para AUPC, Durable Execution Engine, procedencia y observabilidad.
 - [ ] Adjuntar capturas/logs redactados sin secretos ni datos personales.
 - [ ] Asignar responsable y fecha a cada riesgo residual.
