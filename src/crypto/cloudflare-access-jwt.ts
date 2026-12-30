@@ -102,7 +102,7 @@ export function createCloudflareAccessJwtVerifier(config: CloudflareAccessJwtCon
         if (!isRecord(header) || header.alg !== "RS256" || typeof header.kid !== "string" ||
             !header.kid || (header.typ !== undefined && header.typ !== "JWT")) return false;
         const claims = decodeJson<JwtClaims>(parts[1]);
-        if (!isRecord(claims) || claims.iss !== issuer.origin && claims.iss !== issuer.href.replace(/\/$/, "") ||
+        if (!isRecord(claims) || claims.iss !== issuer.origin ||
             !audienceMatches(claims.aud, config.audience) || typeof claims.sub !== "string" ||
             !allowedSubjects.has(claims.sub) || typeof claims.exp !== "number" || !Number.isFinite(claims.exp) ||
             (claims.nbf !== undefined && (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf))) ||
