@@ -1,0 +1,82 @@
+name: ML-DSA-65 Lambda package validation
+
+on:
+  push:
+    branches:
+      - feat/ml-dsa65-lambda-package-validation-20261230
+  pull_request:
+    branches:
+      - feat/ml-dsa65-lambda-http-adapter-20261230
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-dsa65-lambda-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-package:
+    name: Lambda Node 22 typecheck, tests, and deployment package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Install locked Lambda dependencies
+        run: npm ci --prefix lambda/ml-dsa65-signer --no-audit --no-fund
+
+      - name: Check Lambda TypeScript entrypoint syntax
+        run: node --experimental-strip-types --check lambda/ml-dsa65-signer/src/handler.ts
+
+      - name: Typecheck Lambda entrypoint and imported signer modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          typecheck_dir="$RUNNER_TEMP/aston-lambda-typecheck"
+          npm install --prefix "$typecheck_dir" --no-save --no-package-lock --no-audit --no-fund typescript@5.8.2 @types/node@22
+          "$typecheck_dir/node_modules/.bin/tsc" \
+            --noEmit \
+            --strict \
+            --skipLibCheck \
+            --target ES2022 \
+            --module ESNext \
+            --moduleResolution Bundler \
+            --lib ES2022,DOM \
+            --types node \
+            --typeRoots "$typecheck_dir/node_modules/@types" \
+            --allowImportingTsExtensions \
+            lambda/ml-dsa65-signer/src/handler.ts
+
+      - name: Run Lambda entrypoint fail-closed tests
+        run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/handler.test.mjs
+
+      - name: Build Lambda handler
+        run: npm run build --prefix lambda/ml-dsa65-signer
+
+      - name: Assemble production-only Lambda deployment package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_dir="$RUNNER_TEMP/aston-ml-dsa65-lambda-package"
+          archive="$RUNNER_TEMP/aston-ml-dsa65-lambda.zip"
+          mkdir -p "$package_dir"
+          cp lambda/ml-dsa65-signer/dist/handler.mjs "$package_dir/handler.mjs"
+          cp lambda/ml-dsa65-signer/package.json "$package_dir/package.json"
+          cp lambda/ml-dsa65-signer/package-lock.json "$package_dir/package-lock.json"
+          npm ci --prefix "$package_dir" --omit=dev --no-audit --no-fund
+          (
+            cd "$package_dir"
+            zip -qr "$archive" handler.mjs package.json package-lock.json node_modules
+          )
+          unzip -t "$archive"
+          unzip -Z1 "$archive" | grep -Fx 'handler.mjs'
+          unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-kms/package.json'
+          unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-dynamodb/package.json'
+          echo "PASS: Lambda archive contains the handler and both production AWS SDK v3 clients."
