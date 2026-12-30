@@ -10,6 +10,14 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
 export async function resolve(specifier, context, nextResolve) {
+  // Cloudflare runtime modules use non-Node URL schemes. Map the module
+  // needed by the Worker entrypoint to an explicit test-only shim; never pass
+  // cloudflare: URLs to Node's default ESM loader.
+  if (specifier === "cloudflare:workers") {
+    const shim = path.resolve(process.cwd(), "tests/cloudflare-workers-test-shim.mjs");
+    return { url: pathToFileURL(shim).href, shortCircuit: true };
+  }
+
   if (specifier.startsWith(".")) {
     const parent = context.parentURL ? fileURLToPath(context.parentURL) : process.cwd();
     const extension = path.extname(specifier);
