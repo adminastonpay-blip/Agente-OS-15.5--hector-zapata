@@ -109,7 +109,7 @@ jobs:
           npm ci --prefix "$package_dir" --omit=dev --no-audit --no-fund
           (
             cd "$package_dir"
-            zip -qr "$archive" handler.mjs package.json package-lock.json node_modules
+            zip -qr "$archive" handler.mjs authorizer.mjs package.json package-lock.json node_modules
           )
           unzip -t "$archive"
           unzip -Z1 "$archive" | grep -Fx 'handler.mjs'
