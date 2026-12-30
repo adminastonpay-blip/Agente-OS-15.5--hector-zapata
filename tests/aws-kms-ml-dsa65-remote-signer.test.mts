@@ -28,9 +28,9 @@ function kms(overrides: Partial<KmsRuntimePort> = {}): KmsRuntimePort {
     ...overrides,
   };
 }
-function runtime(kmsPort = kms(), claim: (nonce: string) => Promise<boolean> = async () => true) {
+function runtime(kmsPort = kms(), claim: (nonce: string) => Promise<boolean> = async () => true, runtimeNow = now) {
   return createAwsKmsMlDsa65RuntimeHandler(
-    { keyArn: arn, issuerId, keyId, audience, authSecret: secret, now: () => now },
+    { keyArn: arn, issuerId, keyId, audience, authSecret: secret, now: () => runtimeNow },
     { kms: kmsPort, nonces: { claim } },
   );
 }
@@ -67,7 +67,7 @@ test("authenticated descriptor request validates caller before exposing public m
   assert.equal(metadataCalls, 1);
 });
 test("Worker bridge signs descriptor and sign requests with request-bound HMAC", async () => {
-  const h = runtime();
+  const h = runtime(kms(), async () => true, Date.now());
   const remote = await createRemoteAwsKmsMlDsa65Signer({
     endpoint: "https://signer.test", authSecret: secret, issuerId, keyId, audience, keyArn: arn,
     fetchImpl: (input, init) => h(new Request(input, init)),
@@ -128,7 +128,7 @@ test("valid authenticated sign reaches KMS only after durable auth nonce claim",
   assert.deepEqual(events, ["nonce", "nonce", "kms"]);
 });
 test("KMS/network failure rejects; there is no alternate signing path", async () => {
-  const failed = runtime(kms({ async sign() { throw new Error("KMS unavailable"); } }));
+  const failed = runtime(kms({ async sign() { throw new Error("KMS unavailable"); } }), async () => true, Date.now());
   const remote = await createRemoteAwsKmsMlDsa65Signer({
     endpoint: "https://signer.test", authSecret: secret, issuerId, keyId, audience, keyArn: arn,
     fetchImpl: (input, init) => failed(new Request(input, init)),
