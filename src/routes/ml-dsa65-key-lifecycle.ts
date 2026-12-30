@@ -17,7 +17,7 @@ type RegistryEvent = Command & {
 };
 const REGISTRY_ID = "aston-ml-dsa65-global";
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const DIGEST = /^[a-f0-9]{64}$/;
+const DIGEST = /^[a-f0-9]{64}$/;\nconst ACTOR_SUBJECT = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
 const TYPES: EventType[] = ["KEY_REGISTERED", "KEY_ACTIVATED", "KEY_ROTATED_IN", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"];
 const PREFIX = "/v1/ml-dsa65/keys";
 function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
@@ -44,6 +44,12 @@ function canApprove(identity: Identity): boolean {
 function canResolve(identity: Identity): boolean {
   return identity.method === "access" && !!identity.actor && !!identity.tenant &&
     (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"));
+}
+/** Map an authenticated human subject to the registry's bounded opaque actor identifier. */
+async function registryActorId(subject: string): Promise<string> {
+  const digestBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subject));
+  const hex = Array.from(new Uint8Array(digestBytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  return "access:" + hex;
 }
 function parseCommand(value: unknown): Command | null {
   if (!object(value) || Object.keys(value).some(k => ![
@@ -133,13 +139,14 @@ export async function handleMlDsa65KeyLifecycle(
     const body = await req.json<unknown>().catch(() => null);
     if (!object(body)) return json({ ok: false, error: "invalid_mldsa65_approval_command" }, 400);
     const command = parseCommand(body.command);
-    if (!command || typeof body.actor_id !== "string" || !ID.test(body.actor_id) ||
+    if (!command || typeof body.actor_id !== "string" || !ACTOR_SUBJECT.test(body.actor_id) ||
         typeof body.approval_id !== "string" || !ID.test(body.approval_id))
       return json({ ok: false, error: "invalid_mldsa65_approval_command" }, 400);
     if (body.actor_id === identity.actor) return json({ ok: false, error: "requester_cannot_approve_own_key_change" }, 403);
     try {
       const head = await readHead(env);
-      const event = buildEvent(command, identity.tenant, body.actor_id, identity.actor, body.approval_id,
+      const event = buildEvent(command, identity.tenant,
+        await registryActorId(body.actor_id), await registryActorId(identity.actor), body.approval_id,
         head.version + 1, head.event_hash);
       const actionDigest = await digest(unsignedEvent(event));
       const approvalToken = await issueSafetyApproverToken(env, {
@@ -163,16 +170,16 @@ export async function handleMlDsa65KeyLifecycle(
     if (!command || !Number.isSafeInteger(approved.version) || Number(approved.version) < 1 ||
         !(approved.previous_event_hash === null || (typeof approved.previous_event_hash === "string" && DIGEST.test(approved.previous_event_hash))))
       return json({ ok: false, error: "invalid_mldsa65_commit" }, 400);
-    const approverId = decodeSubject(body.approval_token);
-    if (!approverId || approverId === identity.actor) return json({ ok: false, error: "independent_approver_required" }, 403);
+    const approverSubject = decodeSubject(body.approval_token);
+    if (!approverSubject || approverSubject === identity.actor) return json({ ok: false, error: "independent_approver_required" }, 403);
     try {
-      const event = buildEvent(command, identity.tenant, approverId === identity.actor ? "" : identity.actor,
-        approverId, body.approval_id, Number(approved.version), approved.previous_event_hash as string | null);
+      const event = buildEvent(command, identity.tenant, await registryActorId(identity.actor),
+        await registryActorId(approverSubject), body.approval_id, Number(approved.version), approved.previous_event_hash as string | null);
       const actionDigest = await digest(unsignedEvent(event));
       const claims = await verifySafetyApproverToken(env, body.approval_token, {
         approval_id: body.approval_id, tenant_id: identity.tenant, action_digest: actionDigest,
       });
-      if (!claims || claims.sub !== approverId || !claims.roles.includes("approver"))
+      if (!claims || claims.sub !== approverSubject || !claims.roles.includes("approver"))
         return json({ ok: false, error: "mldsa65_approval_token_invalid_or_out_of_scope" }, 403);
       event.approval.command_digest = actionDigest;
       const response = await registryFetch(env, "/v1/events/append", {
