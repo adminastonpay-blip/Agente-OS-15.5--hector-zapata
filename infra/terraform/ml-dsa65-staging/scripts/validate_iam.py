@@ -45,7 +45,6 @@ assert all(resource.endswith(":*") and ":log-group:/aws/lambda/" in resource for
 
 signer_actions = actions(signer)
 expected_signer_actions = {
-    "logs:CreateLogStream", "logs:PutLogEvents",
     "kms:Sign", "kms:DescribeKey", "kms:GetPublicKey",
     "dynamodb:PutItem",
 }
