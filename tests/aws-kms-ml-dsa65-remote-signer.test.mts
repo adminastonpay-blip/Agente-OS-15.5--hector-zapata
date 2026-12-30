@@ -159,7 +159,7 @@ test("valid authenticated sign reaches KMS only after durable auth nonce claim",
 test("KMS/network failure rejects; there is no alternate signing path", async () => {
   const failed = runtime(kms({ async sign() { throw new Error("KMS unavailable"); } }), async () => true, Date.now());
   const remote = await createRemoteAwsKmsMlDsa65Signer({
-    endpoint: "https://signer.test", authSecret: secret, issuerId, keyId, audience, keyArn: arn,
+    endpoint: "https://signer.test", authSecret: secret, authKeyId, issuerId, keyId, audience, keyArn: arn,
     fetchImpl: (input, init) => failed(new Request(input, init)),
   });
   await assert.rejects(remote.signRaw(new Uint8Array([1])), RemoteMlDsa65SignerError);
