@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { handler } from "../src/handler.ts";
+import { handler } from "../dist/handler.mjs";
 
-test("Lambda entrypoint fails closed when required runtime configuration is absent", async () => {
+test("built Lambda entrypoint fails closed when required runtime configuration is absent", async () => {
   const required = [
     "AWS_REGION",
     "ASTON_KMS_KEY_ARN",
