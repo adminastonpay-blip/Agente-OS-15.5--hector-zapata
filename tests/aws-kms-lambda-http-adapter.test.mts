@@ -71,3 +71,14 @@ test("GET and HEAD bodies are rejected", async () => {
   const result = await handler(event({ body: "not-allowed" }));
   assert.equal(result.statusCode, 400);
 });
+
+test("signer runtime failures return 503 without exposing exception details", async () => {
+  const handler = createAwsLambdaHttpApiV2Handler(async () => {
+    throw new Error("sensitive KMS endpoint or credential detail");
+  });
+  const result = await handler(event());
+  assert.equal(result.statusCode, 503);
+  const body = JSON.parse(decode(result.body));
+  assert.equal(body.error, "signer_runtime_unavailable");
+  assert.equal(JSON.stringify(body).includes("sensitive"), false);
+});
