@@ -65,7 +65,7 @@ jobs:
         run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/access-ingress.test.mjs
 
       - name: Prove direct-origin request without Worker HMAC is rejected before nonce and KMS
-        run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/origin-bypass.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test lambda/ml-dsa65-signer/test/origin-bypass.test.mjs
 
       - name: Run permanent replay-tombstone tests
         run: node --experimental-strip-types --test tests/aws-kms-dynamodb-nonce-store.test.mts
