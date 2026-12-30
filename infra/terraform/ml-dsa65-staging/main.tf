@@ -49,16 +49,16 @@ resource "aws_iam_role" "signer" {
 }
 
 resource "aws_iam_role_policy" "authorizer_logs" {
-  name   = "${var.name_prefix}-authorizer-logs"
-  role   = aws_iam_role.authorizer.id
+  name = "${var.name_prefix}-authorizer-logs"
+  role = aws_iam_role.authorizer.id
   policy = templatefile("${path.module}/policies/authorizer-logs.json.tftpl", {
     log_group_arn = aws_cloudwatch_log_group.authorizer.arn
   })
 }
 
 resource "aws_iam_role_policy" "signer" {
-  name   = "${var.name_prefix}-signer-runtime"
-  role   = aws_iam_role.signer.id
+  name = "${var.name_prefix}-signer-runtime"
+  role = aws_iam_role.signer.id
   policy = templatefile("${path.module}/policies/signer-runtime.json.tftpl", {
     kms_key_arn     = aws_kms_key.ml_dsa65.arn
     nonce_table_arn = aws_dynamodb_table.nonces.arn
@@ -79,9 +79,9 @@ locals {
     "$request.header.x-aston-signature",
   ]
 
-  authorizer_invoke_arn       = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
+  authorizer_invoke_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
 
-  signer_lambda_arn           = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
+  signer_lambda_arn = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
 }
 
 # Enabled only after the separate, secret-safe Lambda release process has deployed both functions.
