@@ -28,10 +28,12 @@ export interface DynamoDbNonceStoreConfig {
 
 export class DynamoDbSignerNonceStore implements SignerNonceStore {
   private readonly now: () => number;
+  private readonly config: DynamoDbNonceStoreConfig;
 
-  constructor(private readonly config: DynamoDbNonceStoreConfig) {
+  constructor(config: DynamoDbNonceStoreConfig) {
     if (!/^[A-Za-z0-9_.-]{3,255}$/.test(config.tableName))
       throw new TypeError("nonce_table_name_invalid");
+    this.config = config;
     this.now = config.now ?? Date.now;
   }
 
