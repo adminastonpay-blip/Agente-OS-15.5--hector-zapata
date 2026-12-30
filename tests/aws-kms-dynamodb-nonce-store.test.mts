@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { DynamoDbSignerNonceStore } from "../src/crypto/aws-kms-dynamodb-nonce-store.ts";
 
 const nonce = "123e4567-e89b-42d3-a456-426614174000";
-class PutItemCommand { constructor(readonly input: any) {} }
+class PutItemCommand {
+  readonly input: any;
+  constructor(input: any) { this.input = input; }
+}
 class FakeDynamo {
   items = new Map<string, number>();
   calls: any[] = [];
