@@ -133,7 +133,8 @@ export function authorizeApiRequest(
     if (identity.method === "public") {
       return { allowed: false, status: 401, error: "authentication_required" };
     }
-    if (identity.method !== "access") {
+    if (identity.method !== "access" ||
+        identity.roles.includes("admin") || identity.roles.includes("executor")) {
       return { allowed: false, status: 403, error: "privileged_role_required" };
     }
     const requiredRoles: Record<string, string[]> = {
