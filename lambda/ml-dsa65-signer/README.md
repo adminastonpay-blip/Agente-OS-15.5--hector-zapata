@@ -28,7 +28,7 @@ The isolated GitHub Actions workflow `ML-DSA-65 Lambda package validation` runs 
 
 - locked dependency installation;
 - Node.js 22 TypeScript syntax validation and strict typecheck of the Lambda entrypoint plus imported signer modules;
-- a fail-closed entrypoint test proving missing runtime configuration returns only a generic 503 response;
+- an execution test against the built handler proving missing runtime configuration returns only a generic 503 response;
 - the esbuild production build;
 - assembly and integrity inspection of a deployment ZIP containing the handler and production-only AWS SDK v3 KMS and DynamoDB dependencies.
 
