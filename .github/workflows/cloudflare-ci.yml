@@ -103,6 +103,12 @@ jobs:
       - name: Isolated PQC lab and DC-PQ DecisionCertificate end-to-end (local workerd only)
         run: npm run test:quantum-lab
 
+      - name: Durable ML-DSA-65 DC-PQ signer composition tests
+        run: npm run test:ml-dsa65-durable-dc-pq-issuer
+
+      - name: DC-PQ authenticated registry and independent verification boundary tests
+        run: npm run test:ml-dsa65-dc-pq-e2e
+
       - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
         run: npm run test:recovery-journal-d1-integration
 
