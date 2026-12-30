@@ -10,12 +10,15 @@ on:
       - feat/q05-2-2-authenticated-issuer-gateway-v2
       - feat/ml-dsa65-runtime-gateway-binding-20261230
       - fix/ml-dsa65-least-privilege-worker-e2e-20261230
+      - feat/aws-kms-ml-dsa65-runtime-bridge-20261230
   pull_request:
     branches:
       - main
       - 'security/**'
       - feat/ml-dsa65-runtime-gateway-binding-20261230
       - feat/ml-dsa65-durable-dc-pq-issuer-20261230
+      - feat/aws-kms-ml-dsa65-runtime-bridge-20261230
+      - fix/ml-dsa65-least-privilege-worker-e2e-20261230
   workflow_dispatch:
 
 permissions:
@@ -118,6 +121,9 @@ jobs:
 
       - name: Full Worker ML-DSA-65 least-privilege authorization pipeline tests
         run: npm run test:ml-dsa65-worker-pipeline
+
+      - name: Authenticated AWS KMS ML-DSA-65 remote bridge fail-closed tests
+        run: npm run test:aws-kms-ml-dsa65-remote-bridge
 
       - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
         run: npm run test:recovery-journal-d1-integration
