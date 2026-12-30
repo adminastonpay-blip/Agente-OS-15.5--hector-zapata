@@ -12,7 +12,8 @@ The stack is pinned to us-east-1 and isolated from production. It does not refer
 - Authorizer payload format 2.0, simple responses enabled, result TTL set to zero.
 - Ten identity sources are explicitly declared in main.tf.
 - No $default route, wildcard route, custom domain, CORS configuration, or Lambda Function URL resource.
-- Lambda invoke permissions are gated by enable_lambda_permissions=false until the two functions exist.
+- API Gateway creation is gated by enable_api_gateway=false until both Lambda functions exist.
+- Lambda invoke permissions are separately gated by enable_lambda_permissions=false until API Gateway and both functions exist.
 
 ## IAM separation
 
@@ -45,10 +46,11 @@ Terraform state therefore contains resource metadata and ARNs only, never HMAC v
 
 1. Review this Draft PR and its CI checks.
 2. After explicit approval, configure an encrypted remote state backend and a dedicated AWS staging account/role.
-3. Apply the foundational Terraform stack to create staging KMS, DynamoDB, IAM, log groups and API Gateway resources.
-4. Deploy both Lambda artifacts through the secure release process, assigning the Terraform-created execution role ARNs and injecting secrets outside Terraform.
-5. Set enable_lambda_permissions=true only after verifying both function names and role assignments; then apply the three route-scoped API Gateway invoke permissions.
-6. Run staging negative tests for missing/forged JWT, missing/invalid HMAC, replay, body tamper and direct invocation. Verify the authorizer has no KMS/DynamoDB permissions or calls.
+3. Apply the foundational stack to create only the dedicated staging KMS key, nonce table, IAM roles and authorizer log group. API Gateway remains disabled by default.
+4. Deploy both Lambda artifacts through the secure release process, assigning the Terraform-created execution role ARNs and injecting secrets outside Terraform. Verify the authorizer and signer each use only their designated role.
+5. Set enable_api_gateway=true and apply to create the one HTTP API, authorizer, integration, two exact routes and staging stage.
+6. Set enable_lambda_permissions=true and apply only after verifying both functions; this adds three route-scoped API Gateway invoke permissions.
+7. Run staging negative tests for missing/forged JWT, missing/invalid HMAC, replay, body tamper and direct invocation. Verify the authorizer has no KMS/DynamoDB permissions or calls.
 
 No step above is executed by this PR. Never run terraform apply without a separate explicit approval.
 
