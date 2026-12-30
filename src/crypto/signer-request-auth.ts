@@ -111,7 +111,7 @@ export async function verifySignerRequestAuthEnvelope(
   const signature = h.get("x-aston-signature") ?? "";
   if (version !== "aston-signer-auth-v2" || !KEY_ID.test(keyId) || issuer !== config.issuerId ||
       audience !== config.audience || keyArn !== config.keyArn ||
-      !/^\\d{10}$/.test(issuedAt) || !UUID_V4.test(nonce) ||
+      !/^\d{10}$/.test(issuedAt) || !UUID_V4.test(nonce) ||
       !HEX_256.test(bodyDigest) || !HEX_256.test(signature)) return false;
   const credential = config.acceptedCredentials?.[keyId] ?? (keyId === config.keyId ? config.secret : undefined);
   if (!validSecret(credential)) return false;
