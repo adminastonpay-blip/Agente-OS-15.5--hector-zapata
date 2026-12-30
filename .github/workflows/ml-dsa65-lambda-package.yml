@@ -40,7 +40,9 @@ jobs:
         run: npm ci --prefix lambda/ml-dsa65-signer --no-audit --no-fund
 
       - name: Check Lambda TypeScript entrypoint syntax
-        run: node --experimental-strip-types --check lambda/ml-dsa65-signer/src/handler.ts
+        run: |
+          node --experimental-strip-types --check lambda/ml-dsa65-signer/src/handler.ts
+          node --experimental-strip-types --check lambda/ml-dsa65-signer/src/authorizer.ts
 
       - name: Typecheck Lambda entrypoint and imported signer modules
         shell: bash
@@ -59,10 +61,17 @@ jobs:
             --types node \
             --typeRoots "$typecheck_dir/node_modules/@types" \
             --allowImportingTsExtensions \
-            lambda/ml-dsa65-signer/src/handler.ts
+            lambda/ml-dsa65-signer/src/handler.ts \
+            lambda/ml-dsa65-signer/src/authorizer.ts
 
       - name: Run Cloudflare Access JWT ingress tests
         run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/access-ingress.test.mjs
+
+      - name: Run API Gateway HTTP API authorizer positive and negative tests
+        run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test lambda/ml-dsa65-signer/test/api-gateway-authorizer.test.mjs
+
+      - name: Verify API Gateway HTTP API raw body and isBase64Encoded HMAC compatibility
+        run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test lambda/ml-dsa65-signer/test/api-gateway-body-compat.test.mjs
 
       - name: Prove direct-origin request without Worker HMAC is rejected before nonce and KMS
         run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test lambda/ml-dsa65-signer/test/origin-bypass.test.mjs
@@ -93,6 +102,7 @@ jobs:
           archive="$RUNNER_TEMP/aston-ml-dsa65-lambda.zip"
           mkdir -p "$package_dir"
           cp lambda/ml-dsa65-signer/dist/handler.mjs "$package_dir/handler.mjs"
+          cp lambda/ml-dsa65-signer/dist/authorizer.mjs "$package_dir/authorizer.mjs"
           cp lambda/ml-dsa65-signer/package.json "$package_dir/package.json"
           cp lambda/ml-dsa65-signer/package-lock.json "$package_dir/package-lock.json"
           npm ci --prefix "$package_dir" --omit=dev --no-audit --no-fund
@@ -102,6 +112,7 @@ jobs:
           )
           unzip -t "$archive"
           unzip -Z1 "$archive" | grep -Fx 'handler.mjs'
+          unzip -Z1 "$archive" | grep -Fx 'authorizer.mjs'
           unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-kms/package.json'
           unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-dynamodb/package.json'
           echo "PASS: Lambda archive contains the handler and both production AWS SDK v3 clients."
