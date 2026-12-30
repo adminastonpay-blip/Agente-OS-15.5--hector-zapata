@@ -39,7 +39,7 @@ if (!file) fail("usage: node scripts/verify-aston-dcpq-openssl.mjs <artifact.jso
 let opensslVersion;
 try { opensslVersion = execFileSync("openssl", ["version"], { encoding: "utf8" }).trim(); }
 catch { fail("OpenSSL is not installed"); }
-const match = opensslVersion.match(/OpenSSL\\s+(\\d+)\\.(\\d+)\\.(\\d+)/);
+const match = opensslVersion.match(/OpenSSL\s+(\d+)\\.(\\d+)\\.(\\d+)/);
 if (!match || Number(match[1]) < 3 || (Number(match[1]) === 3 && Number(match[2]) < 5)) {
   fail(`OpenSSL 3.5+ required; found ${opensslVersion}`);
 }
@@ -57,7 +57,7 @@ if (signature.length !== 3309) fail(`ML-DSA-65 signature must be 3309 bytes; got
 const fingerprint = createHash("sha256").update(spki).digest("hex");
 if (fingerprint !== envelope.expected_fingerprint_sha256) fail("public-key fingerprint mismatch");
 const { signature: _signature, ...unsigned } = cert;
-const domain = Buffer.from("ASTON:DecisionCertificate:DC-PQ\\0", "utf8");
+const domain = Buffer.from("ASTON:DecisionCertificate:DC-PQ\0", "utf8");
 const payload = Buffer.concat([domain, Buffer.from(canonical(unsigned), "utf8")]);
 if (payload.length > 4096) fail(`KMS RAW payload exceeds 4096 bytes (${payload.length})`);
 const dir = mkdtempSync(join(tmpdir(), "aston-dcpq-verify-"));
