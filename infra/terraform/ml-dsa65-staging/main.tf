@@ -31,10 +31,6 @@ resource "aws_cloudwatch_log_group" "authorizer" {
   name = "/aws/lambda/${var.authorizer_lambda_name}"
   retention_in_days = 14
 }
-resource "aws_cloudwatch_log_group" "signer" {
-  name = "/aws/lambda/${var.signer_lambda_name}"
-  retention_in_days = 14
-}
 
 resource "aws_iam_role" "authorizer" {
   name = "${var.name_prefix}-authorizer"
@@ -55,7 +51,6 @@ resource "aws_iam_role_policy" "signer" {
   name = "${var.name_prefix}-signer-runtime"
   role = aws_iam_role.signer.id
   policy = templatefile("${path.module}/policies/signer-runtime.json.tftpl", {
-    log_group_arn = aws_cloudwatch_log_group.signer.arn
     kms_key_arn = aws_kms_key.ml_dsa65.arn
     nonce_table_arn = aws_dynamodb_table.nonces.arn
   })
