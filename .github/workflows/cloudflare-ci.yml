@@ -13,7 +13,9 @@ on:
     branches:
       - main
       - 'security/**'
+      - docs/ml-dsa65-staging-rehearsal-20261230
       - feat/ml-dsa65-durable-dc-pq-issuer-20261230
+      - docs/ml-dsa65-staging-rehearsal-20261230
   workflow_dispatch:
 
 permissions:
@@ -113,6 +115,9 @@ jobs:
 
       - name: Authenticated ML-DSA-65 key lifecycle gateway and anti-downgrade tests
         run: npm run test:ml-dsa65-key-lifecycle-gateway
+
+      - name: Full Worker ML-DSA-65 least-privilege authorization pipeline tests
+        run: npm run test:ml-dsa65-worker-pipeline
 
       - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
         run: npm run test:recovery-journal-d1-integration
