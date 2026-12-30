@@ -13,6 +13,9 @@ test("built Lambda entrypoint fails closed when required runtime configuration i
     "ASTON_SIGNER_HMAC_KEY_ID",
     "ASTON_SIGNER_AUDIENCE",
     "ASTON_NONCE_TABLE_NAME",
+    "ASTON_ACCESS_ISSUER",
+    "ASTON_ACCESS_AUDIENCE",
+    "ASTON_ACCESS_ALLOWED_SUBJECTS",
   ];
   const previous = new Map(required.map((name) => [name, process.env[name]]));
 

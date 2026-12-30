@@ -6,6 +6,7 @@ on:
       - feat/ml-dsa65-lambda-package-validation-20261230
       - fix/ml-dsa65-permanent-replay-tombstones-20261230
       - feat/ml-dsa65-signer-request-auth-20261230
+      - feat/ml-dsa65-cloudflare-access-ingress-20261230
   pull_request:
     branches:
       - feat/ml-dsa65-lambda-http-adapter-20261230
@@ -57,6 +58,9 @@ jobs:
             --typeRoots "$typecheck_dir/node_modules/@types" \
             --allowImportingTsExtensions \
             lambda/ml-dsa65-signer/src/handler.ts
+
+      - name: Run Cloudflare Access JWT ingress tests
+        run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/access-ingress.test.mjs
 
       - name: Run permanent replay-tombstone tests
         run: node --experimental-strip-types --test tests/aws-kms-dynamodb-nonce-store.test.mts
