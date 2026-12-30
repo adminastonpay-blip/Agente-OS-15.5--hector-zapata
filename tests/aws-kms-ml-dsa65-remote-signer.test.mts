@@ -141,9 +141,9 @@ test("KMS/network failure rejects; there is no alternate signing path", async ()
 });
 test("AWS SDK v3 adapter maps ASTON calls to exact KMS command constructors", async () => {
   const calls: unknown[] = [];
-  class DescribeKeyCommand { constructor(readonly input: unknown) {} }
-  class GetPublicKeyCommand { constructor(readonly input: unknown) {} }
-  class SignCommand { constructor(readonly input: unknown) {} }
+  class DescribeKeyCommand { readonly input: unknown; constructor(input: unknown) { this.input = input; } }
+  class GetPublicKeyCommand { readonly input: unknown; constructor(input: unknown) { this.input = input; } }
+  class SignCommand { readonly input: unknown; constructor(input: unknown) { this.input = input; } }
   const port = createAwsSdkV3KmsPort({
     async send(command: unknown) {
       calls.push(command);
