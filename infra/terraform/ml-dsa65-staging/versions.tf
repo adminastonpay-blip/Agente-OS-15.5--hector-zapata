@@ -11,10 +11,10 @@ provider "aws" {
   region = var.aws_region
   default_tags {
     tags = {
-      Project = "ASTON-OS-15.5"
-      Component = "ML-DSA-65-Signer"
+      Project     = "ASTON-OS-15.5"
+      Component   = "ML-DSA-65-Signer"
       Environment = "staging"
-      ManagedBy = "Terraform"
+      ManagedBy   = "Terraform"
     }
   }
 }
