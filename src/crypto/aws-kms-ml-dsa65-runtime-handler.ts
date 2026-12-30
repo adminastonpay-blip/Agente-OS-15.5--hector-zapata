@@ -3,7 +3,7 @@
  * Bind an AWS SDK v3 KMS client and a durable nonce store at deployment time.
  * This module never provisions keys and never exports private key material.
  */
-import { verifySignerRequestAuth, type SignerRequestAuthConfig } from "./signer-request-auth";
+import { verifySignerRequestAuth, type SignerRequestAuthConfig } from "./signer-request-auth.ts";
 import {
   AWS_KMS_ML_DSA_65_KEY_SPEC, AWS_KMS_ML_DSA_65_SIGNING_ALGORITHM,
   assertAwsKmsRawPayload, assertMlDsa65Signature,
