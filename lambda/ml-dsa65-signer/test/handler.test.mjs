@@ -10,6 +10,7 @@ test("built Lambda entrypoint fails closed when required runtime configuration i
     "ASTON_ISSUER_ID",
     "ASTON_KEY_ID",
     "ASTON_SIGNER_HMAC_SECRET",
+    "ASTON_SIGNER_HMAC_KEY_ID",
     "ASTON_SIGNER_AUDIENCE",
     "ASTON_NONCE_TABLE_NAME",
   ];
