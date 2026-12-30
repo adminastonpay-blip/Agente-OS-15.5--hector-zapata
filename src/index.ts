@@ -16,6 +16,8 @@ import { isAllowedRecoveryOrigin } from "./security/recovery-guard";
 import { ReplayGuard } from "./core/replay-guard";
 import { AupcReceiptStore } from "./do/aupc-receipt-store";
 import { SovereignIssuerIdentityStore } from "./do/sovereign-issuer-identity-store";
+import { MlDsa65KeyRegistry } from "./do/ml-dsa65-key-registry";
+import { handleMlDsa65KeyLifecycle } from "./routes/ml-dsa65-key-lifecycle";
 import { handleIssuerLifecycle } from "./routes/issuer-lifecycle";
 import {
   VOICE_PROFILES,
@@ -62,6 +64,7 @@ export {
   ReplayGuard,
   AupcReceiptStore,
   SovereignIssuerIdentityStore,
+  MlDsa65KeyRegistry,
   RecoveryWorkflow,
 };
 
@@ -403,6 +406,9 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
         return json({ ok: false, error: "recovery_workflow_start_failed" }, 503);
       }
     }
+
+    const mlDsa65KeyLifecycle = await handleMlDsa65KeyLifecycle(path, req, env, identity, json);
+    if (mlDsa65KeyLifecycle) return mlDsa65KeyLifecycle;
 
     const issuerLifecycle = await handleIssuerLifecycle(path, req, env, identity, json);
     if (issuerLifecycle) return issuerLifecycle;
