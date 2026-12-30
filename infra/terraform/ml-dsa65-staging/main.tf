@@ -57,8 +57,8 @@ resource "aws_iam_role_policy" "authorizer_logs" {
 }
 
 resource "aws_iam_role_policy" "signer" {
-  name = "${var.name_prefix}-signer-runtime"
-  role = aws_iam_role.signer.id
+  name   = "${var.name_prefix}-signer-runtime"
+  role   = aws_iam_role.signer.id
   policy = templatefile("${path.module}/policies/signer-runtime.json.tftpl", {
     kms_key_arn     = aws_kms_key.ml_dsa65.arn
     nonce_table_arn = aws_dynamodb_table.nonces.arn
@@ -115,21 +115,21 @@ resource "aws_apigatewayv2_integration" "signer" {
 }
 
 resource "aws_apigatewayv2_route" "sign" {
-  count              = var.enable_api_gateway ? 1 : 0
-  api_id             = aws_apigatewayv2_api.signer[0].id
-  route_key          = "POST /v1/sign"
-  target             = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
+  count             = var.enable_api_gateway ? 1 : 0
+  api_id            = aws_apigatewayv2_api.signer[0].id
+  route_key         = "POST /v1/sign"
+  target            = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
   authorization_type = "CUSTOM"
-  authorizer_id      = aws_apigatewayv2_authorizer.signer[0].id
+  authorizer_id     = aws_apigatewayv2_authorizer.signer[0].id
 }
 
 resource "aws_apigatewayv2_route" "descriptor" {
-  count              = var.enable_api_gateway ? 1 : 0
-  api_id             = aws_apigatewayv2_api.signer[0].id
-  route_key          = "GET /v1/descriptor"
-  target             = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
+  count             = var.enable_api_gateway ? 1 : 0
+  api_id            = aws_apigatewayv2_api.signer[0].id
+  route_key         = "GET /v1/descriptor"
+  target            = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
   authorization_type = "CUSTOM"
-  authorizer_id      = aws_apigatewayv2_authorizer.signer[0].id
+  authorizer_id     = aws_apigatewayv2_authorizer.signer[0].id
 }
 
 resource "aws_apigatewayv2_stage" "staging" {
