@@ -4,5 +4,7 @@ aws_region = "us-east-1"
 name_prefix = "aston-ml-dsa65-staging"
 authorizer_lambda_name = "aston-ml-dsa65-authorizer-staging"
 signer_lambda_name = "aston-ml-dsa65-signer-staging"
-# Keep false until both Lambda functions have been deployed securely.
+# Keep API Gateway disabled until both Lambda functions exist.
+enable_api_gateway = false
+# Keep invoke permissions disabled until API Gateway and both Lambdas exist.
 enable_lambda_permissions = false
