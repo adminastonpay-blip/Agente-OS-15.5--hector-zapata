@@ -11,15 +11,14 @@ import {
   assertMlDsa65Signature,
   type DurableMlDsa65Signer,
 } from "../crypto/ml-dsa65-signer-contract";
-import { assertMlDsa65PublicKeyRegistration } from "../crypto/ml-dsa65-public-key-contract";
+import {
+  assertMlDsa65PublicKeyRegistration,
+  type MlDsa65PublicKeyRegistration,
+} from "../crypto/ml-dsa65-public-key-contract";
 import { canonicalJson } from "./hash";
-import type {
-  DecisionCertificateMlDsa65TrustKey,
-} from "./decision-certificate-verifier";
 import type {
   DcPqDecisionFields,
   DcPqDecisionCertificate,
-  DcPqIssuedCertificate,
 } from "./decision-certificate-dc-pq";
 
 const DOMAIN = "ASTON:DecisionCertificate:DC-PQ\u0000";
@@ -36,19 +35,24 @@ export interface DurableDcPqIssuerIdentity {
   tenant_id: string;
   issuer_id: string;
   key_id: string;
-  valid_from?: string;
-  valid_until?: string | null;
 }
 
 /**
  * Issues a DC-PQ certificate through a durable signer and returns public trust
  * material for a separately authenticated registry workflow.
  */
+export interface DurableDcPqIssuedCertificate {
+  certificate: DcPqDecisionCertificate;
+  /** Public registration candidate only; it is not an active trust assertion. */
+  publicKeyRegistration: MlDsa65PublicKeyRegistration;
+  exportPublicKeySpkiDerBase64(): Promise<string>;
+}
+
 export async function issueDurableDcPqDecisionCertificate(
   signer: DurableMlDsa65Signer,
   fields: DcPqDecisionFields,
   identity: DurableDcPqIssuerIdentity,
-): Promise<DcPqIssuedCertificate> {
+): Promise<DurableDcPqIssuedCertificate> {
   assertAwsKmsMlDsa65Descriptor(signer?.descriptor);
   if (!IDENTIFIER.test(identity.tenant_id) ||
       !IDENTIFIER.test(identity.issuer_id) ||
@@ -58,14 +62,6 @@ export async function issueDurableDcPqDecisionCertificate(
       fields.tenant !== identity.tenant_id ||
       !Number.isSafeInteger(fields.issued_at) || fields.issued_at <= 0) {
     throw new TypeError("dc_pq_durable_issuer_identity_mismatch");
-  }
-
-  const validFrom = identity.valid_from ?? new Date(fields.issued_at - 60_000).toISOString();
-  const validUntil = identity.valid_until ?? null;
-  if (!Number.isFinite(Date.parse(validFrom)) ||
-      (validUntil !== null && (!Number.isFinite(Date.parse(validUntil)) ||
-        Date.parse(validUntil) <= Date.parse(validFrom)))) {
-    throw new TypeError("dc_pq_durable_key_validity_invalid");
   }
 
   const registration = await assertMlDsa65PublicKeyRegistration({
@@ -92,21 +88,11 @@ export async function issueDurableDcPqDecisionCertificate(
   const signature = await signer.signRaw(payload);
   assertMlDsa65Signature(signature);
 
-  const trustKey: DecisionCertificateMlDsa65TrustKey = {
-    issuer_id: registration.issuer_id,
-    key_id: registration.key_id,
-    algorithm: "ML-DSA-65",
-    public_key_spki_der_b64: registration.public_key_spki_der_b64,
-    status: "active",
-    valid_from: validFrom,
-    valid_until: validUntil,
-    revoked_at: null,
-    compromise_effective_at: null,
-  };
+
 
   return {
     certificate: { ...unsigned, signature: base64(signature) },
-    trustKey,
+    publicKeyRegistration: registration,
     async exportPublicKeySpkiDerBase64() {
       return registration.public_key_spki_der_b64;
     },
