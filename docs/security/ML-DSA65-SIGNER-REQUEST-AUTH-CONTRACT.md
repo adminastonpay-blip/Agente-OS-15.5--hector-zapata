@@ -1,6 +1,6 @@
 # ML-DSA-65 signer request authentication contract
 
-Status: design contract only. This document does not claim that request signing or verification is implemented.
+Status: implementation in progress on the isolated Draft PR branch. The shared HMAC module, Worker request signer, and Lambda verifier are implemented in code; CI and cross-runtime validation remain pending. No staging secret or AWS resource has been provisioned.
 
 ## Objective
 
@@ -68,4 +68,4 @@ Negative: missing/duplicate headers; wrong protocol, issuer, audience, key ARN, 
 
 ## Current boundary
 
-This PR adds the contract only. It does not change runtime behavior, provision infrastructure, alter secrets, deploy a Worker/Lambda, or authorize production use. Until implementation and all acceptance gates pass, the existing bearer-only bridge remains the current implementation and is not elevated to production assurance.
+This PR implements request-bound HMAC in the Worker bridge and Lambda verifier, including raw-body verification and durable nonce consumption before KMS. The deterministic unit vector and negative pre-KMS tests are authored; they must pass in CI before this implementation is considered validated. Credential rotation overlap, ingress restrictions, real AWS/DynamoDB staging validation, and independent review remain outstanding. No staging secret or AWS resource has been provisioned, no Worker/Lambda has been deployed, and production use is not authorized. The shared HMAC secret must be provisioned separately and identically in the Worker and Lambda secret stores before any staging rehearsal.
