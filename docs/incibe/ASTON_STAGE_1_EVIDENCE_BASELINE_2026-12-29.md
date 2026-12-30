@@ -115,3 +115,40 @@ A second read-only inspection of the exact baseline commit `10afc26c97a8d24c6d0e
 This supersedes the older source-level gap as a description of the current source state. The older audit remains historical evidence and must not be presented as an unresolved current defect. No code changes were made during this inspection.
 
 **Revised O1 next action:** execute these three targeted test files and the relevant authorization suites on a pinned candidate commit, then capture the exact CI run and commit SHA. Until then, the correct status is **source + negative tests located; current execution not verified**.
+
+## 7. CI evidence addendum — human approval separation
+
+**Verification date:** 2026-12-29  
+**Workflow:** `ASTON Stage 1 — Human approval separation evidence`  
+**Run:** [GitHub Actions #52478804363](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52478804363)  
+**Candidate commit:** `eefadf97b2c58481de0dbb7e4dfecf0b96ef5ee5`  
+**Branch / PR:** `test/stage1-human-approval-ci-20261229` / [PR #397](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/pull/397)  
+**Runner:** GitHub-hosted Ubuntu 24.04; Node.js 22.23.5  
+**Job conclusion:** `success`
+
+### Executed results
+
+| Check | Result | Evidence scope |
+|---|---:|---|
+| `npm run check` | PASS | TypeScript `tsc --noEmit` |
+| `tests/safety-interlock-direct.test.mts` | 5/5 PASS | Includes rejection when original requester attempts to approve |
+| `tests/defense-approval-attribution.test.mts` | 4/4 PASS | Includes `DEFENSE-APPROVAL-SELF-001` |
+| `tests/agent-plan-tenant-isolation.test.mts` + `tests/governed-human-approval.test.mts` | 8/8 PASS | Includes creator self-approval rejection, tenant scoping, approver role and durable approval receipt behavior |
+| `npm run test:governed-approval-concurrency` | 2/2 PASS | Competing approvers yield one transition/receipt; failed receipt insert rolls back state transition |
+
+**Total:** 19 test assertions passed across the four test invocations; zero failed, skipped or cancelled. TypeScript check passed.
+
+### What this establishes
+
+- The listed human-approval and requester/approver separation regression tests passed on the exact candidate commit above.
+- The CI job used read-only repository permissions (`contents: read`) and did not require Cloudflare credentials, production access, or deployed resources.
+- The result is **CI-tested** for this defined test scope.
+
+### What this does not establish
+
+- It does not prove production deployment, live Cloudflare/D1 behavior, or end-to-end external action execution.
+- It does not close all authorization/security controls in ASTON.
+- It is not an independent security assessment or certification.
+- PR #397 remains a Draft PR and has not been merged as of this addendum.
+
+**Disposition:** the prior “execution not verified” status for these focused self-approval and governed-approval regression tests is superseded by this exact green CI evidence. The separate RecoveryWorkflow five-control staging gate remains open and must be evidenced by its own manual staging run.
