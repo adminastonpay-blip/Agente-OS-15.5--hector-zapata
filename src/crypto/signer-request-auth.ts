@@ -91,10 +91,12 @@ export async function createSignerRequestAuthHeaders(
     "x-aston-signature": hex(signature),
   };
 }
-/** Verifies raw bytes and atomically consumes nonce before caller may parse or invoke KMS. */
-export async function verifySignerRequestAuth(
-  request: Request, rawBody: Uint8Array, config: SignerRequestAuthConfig,
-  claimNonce: (nonce: string) => Promise<boolean>,
+/** Verifies the signed v2 envelope using only request metadata and the declared body digest.
+ * API Gateway HTTP API REQUEST authorizers do not receive the body. The signer
+ * must independently recompute this digest from the actual raw bytes.
+ */
+export async function verifySignerRequestAuthEnvelope(
+  request: Request, config: SignerRequestAuthConfig,
 ): Promise<boolean> {
   assertConfig(config);
   const h = request.headers;
@@ -109,7 +111,7 @@ export async function verifySignerRequestAuth(
   const signature = h.get("x-aston-signature") ?? "";
   if (version !== "aston-signer-auth-v2" || !KEY_ID.test(keyId) || issuer !== config.issuerId ||
       audience !== config.audience || keyArn !== config.keyArn ||
-      !/^\d{10}$/.test(issuedAt) || !UUID_V4.test(nonce) ||
+      !/^\\d{10}$/.test(issuedAt) || !UUID_V4.test(nonce) ||
       !HEX_256.test(bodyDigest) || !HEX_256.test(signature)) return false;
   const credential = config.acceptedCredentials?.[keyId] ?? (keyId === config.keyId ? config.secret : undefined);
   if (!validSecret(credential)) return false;
@@ -117,11 +119,20 @@ export async function verifySignerRequestAuth(
   const skew = config.maxClockSkewSeconds ?? 60;
   if (!Number.isSafeInteger(skew) || skew < 1 || skew > 300 ||
       Math.abs(now - Number(issuedAt)) > skew) return false;
-  const actualDigest = await sha256Hex(rawBody);
-  if (actualDigest !== bodyDigest) return false;
   const message = canonical(request.method, new URL(request.url).pathname, keyId, issuer, audience,
     keyArn, issuedAt, nonce, bodyDigest);
-  const valid = await crypto.subtle.verify("HMAC", await hmacKey(credential), fromHex(signature), message);
-  if (!valid) return false;
+  return await crypto.subtle.verify("HMAC", await hmacKey(credential), fromHex(signature), message);
+}
+
+/** Verifies exact raw bytes and atomically consumes nonce before caller may parse or invoke KMS. */
+
+export async function verifySignerRequestAuth(
+  request: Request, rawBody: Uint8Array, config: SignerRequestAuthConfig,
+  claimNonce: (nonce: string) => Promise<boolean>,
+): Promise<boolean> {
+  const bodyDigest = request.headers.get("x-aston-body-sha256") ?? "";
+  if (!HEX_256.test(bodyDigest) || await sha256Hex(rawBody) !== bodyDigest) return false;
+  if (!await verifySignerRequestAuthEnvelope(request, config)) return false;
+  const nonce = request.headers.get("x-aston-nonce") ?? "";
   return await claimNonce(nonce);
 }
