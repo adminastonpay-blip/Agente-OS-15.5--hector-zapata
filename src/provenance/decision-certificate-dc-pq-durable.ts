@@ -22,7 +22,7 @@ import type {
   DcPqIssuedCertificate,
 } from "./decision-certificate-dc-pq";
 
-const DOMAIN = "ASTON:DecisionCertificate:DC-PQ\\u0000";
+const DOMAIN = "ASTON:DecisionCertificate:DC-PQ\u0000";
 
 function base64(bytes: Uint8Array): string {
   let binary = "";
