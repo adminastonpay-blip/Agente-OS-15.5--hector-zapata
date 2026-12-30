@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { createRemoteAwsKmsMlDsa65Signer, RemoteMlDsa65SignerError } from "../src/crypto/aws-kms-ml-dsa65-remote-signer.ts";
 import { createAwsKmsMlDsa65RuntimeHandler, type KmsRuntimePort } from "../src/crypto/aws-kms-ml-dsa65-runtime-handler.ts";
+import { createAwsSdkV3KmsPort } from "../src/crypto/aws-kms-sdk-v3-port.ts";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 const arn = "arn:aws:kms:sa-east-1:123456789012:key/12345678-1234-1234-1234-123456789012";
@@ -93,4 +94,27 @@ test("Worker bridge rejects malformed signatures and wrong signer identity", asy
     fetchImpl: (input, init) => badHandler(new Request(input, init)),
   });
   await assert.rejects(remote.signRaw(new Uint8Array([1])), RemoteMlDsa65SignerError);
+});
+
+
+test("AWS SDK v3 adapter maps ASTON calls to exact KMS command constructors", async () => {
+  const calls: unknown[] = [];
+  class DescribeKeyCommand { constructor(readonly input: unknown) {} }
+  class GetPublicKeyCommand { constructor(readonly input: unknown) {} }
+  class SignCommand { constructor(readonly input: unknown) {} }
+  const port = createAwsSdkV3KmsPort({
+    async send(command: unknown) {
+      calls.push(command);
+      if (command instanceof DescribeKeyCommand) return { KeyMetadata: { Arn: arn } };
+      if (command instanceof GetPublicKeyCommand) return { KeyId: arn, PublicKey: spki };
+      return { KeyId: arn, SigningAlgorithm: "ML_DSA_SHAKE_256", Signature: signature };
+    },
+  }, { DescribeKeyCommand, GetPublicKeyCommand, SignCommand });
+  await port.describeKey({ KeyId: arn });
+  await port.getPublicKey({ KeyId: arn });
+  await port.sign({ KeyId: arn, Message: new Uint8Array([1]), MessageType: "RAW", SigningAlgorithm: "ML_DSA_SHAKE_256" });
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0] instanceof DescribeKeyCommand);
+  assert.ok(calls[1] instanceof GetPublicKeyCommand);
+  assert.ok(calls[2] instanceof SignCommand);
 });
