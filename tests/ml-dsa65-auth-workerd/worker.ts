@@ -2,6 +2,11 @@ import { verifySignerRequestAuth } from "../../src/crypto/signer-request-auth";
 
 const config = {
   secret: "aston-test-only-hmac-secret-at-least-32-bytes",
+  keyId: "aston-hmac-v2",
+  acceptedCredentials: {
+    "aston-hmac-v2": "aston-test-only-hmac-secret-at-least-32-bytes",
+    "aston-hmac-v1": "aston-previous-test-hmac-secret-32-bytes-min",
+  },
   issuerId: "aston-global-issuer",
   audience: "aston-ml-dsa65-signer-staging",
   keyArn: "arn:aws:kms:sa-east-1:123456789012:key/12345678-1234-1234-1234-123456789012",
