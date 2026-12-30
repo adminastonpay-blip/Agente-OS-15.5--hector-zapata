@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SignerUseOnlyStagingMlDsa65Key",
+      "Effect": "Allow",
+      "Action": ["kms:Sign", "kms:DescribeKey", "kms:GetPublicKey"],
+      "Resource": "${kms_key_arn}"
+    },
+    {
+      "Sid": "SignerWriteOnlyPermanentNonceTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:PutItem"],
+      "Resource": "${nonce_table_arn}"
+    }
+  ]
+}

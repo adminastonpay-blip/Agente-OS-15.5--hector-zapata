@@ -1,0 +1,57 @@
+name: ML-DSA-65 isolated staging Terraform validation
+
+on:
+  push:
+    branches:
+      - feat/ml-dsa65-staging-terraform-20261230
+  pull_request:
+    branches:
+      - feat/ml-dsa65-http-api-authorizer-20261230
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-dsa65-staging-terraform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Terraform fmt, validate, and IAM least-privilege checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - name: Terraform format
+        run: terraform -chdir=infra/terraform/ml-dsa65-staging fmt -check -recursive
+
+      - name: Terraform init without backend
+        run: terraform -chdir=infra/terraform/ml-dsa65-staging init -backend=false -input=false
+
+      - name: Terraform validate
+        run: terraform -chdir=infra/terraform/ml-dsa65-staging validate
+
+      - name: Validate IAM least privilege and separation
+        run: python3 infra/terraform/ml-dsa65-staging/scripts/validate_iam.py
+
+      - name: Assert ingress, disabled-by-default gates, and secret-state boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform_dir="infra/terraform/ml-dsa65-staging"
+          ! grep -R -nE 'route_key[[:space:]]*=[[:space:]]*"\$default"|route_key[[:space:]]*=[[:space:]]*"[^"]*\*|aws_lambda_function_url' "$terraform_dir" --include='*.tf'
+          grep -Eq 'authorizer_result_ttl_in_seconds[[:space:]]*=[[:space:]]*0' "$terraform_dir/main.tf"
+          grep -Eq 'authorizer_payload_format_version[[:space:]]*=[[:space:]]*"2.0"' "$terraform_dir/main.tf"
+          grep -Eq 'enable_simple_responses[[:space:]]*=[[:space:]]*true' "$terraform_dir/main.tf"
+          test "$(grep -Ec 'route_key[[:space:]]*=' "$terraform_dir/main.tf")" -eq 2
+          test "$(grep -c '\$request.header.' "$terraform_dir/main.tf")" -eq 10
+          grep -Eq 'default[[:space:]]*=[[:space:]]*false' "$terraform_dir/variables.tf"
+          ! grep -R -nE 'ASTON_SIGNER_HMAC_SECRET|ASTON_SIGNER_HMAC_PREVIOUS_SECRET|ASTON_ACCESS_' "$terraform_dir" --include='*.tf' --include='*.tfvars*'
