@@ -87,3 +87,29 @@ test("fails closed on malformed tokens and malformed JWKS documents", async () =
   const check = verifier(async () => new Response(JSON.stringify({ keys: [] }), { status: 200 }));
   assert.equal(await check.verify(request(token())), false);
 });
+
+test("does not use an expired JWKS cache when the issuer endpoint is unavailable", async () => {
+  let clock = now;
+  let fetchCalls = 0;
+  const check = createCloudflareAccessJwtVerifier({
+    issuer, audience, allowedSubjects: [subject],
+    now: () => clock,
+    fetchImpl: async () => {
+      fetchCalls++;
+      if (fetchCalls > 1) throw new Error("JWKS outage after cache expiry");
+      return new Response(JSON.stringify({ keys: [jwk] }), {
+        status: 200, headers: { "cache-control": "public, max-age=1" },
+      });
+    },
+  });
+  assert.equal(await check.verify(request(token())), true);
+  clock += 2_000;
+  assert.equal(await check.verify(request(token())), false);
+  assert.equal(fetchCalls, 2);
+});
+
+test("rejects an issuer URL containing a path instead of an exact Access team origin", () => {
+  assert.throws(() => createCloudflareAccessJwtVerifier({
+    issuer: issuer + "/unexpected", audience, allowedSubjects: [subject],
+  }), /access_ingress_configuration_invalid/);
+});
