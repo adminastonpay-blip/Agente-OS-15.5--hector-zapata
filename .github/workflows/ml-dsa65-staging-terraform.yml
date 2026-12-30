@@ -30,16 +30,14 @@ jobs:
           terraform_version: 1.9.8
           terraform_wrapper: false
 
-      - name: Temporary format diagnostic
-        run: |
-          terraform -chdir=infra/terraform/ml-dsa65-staging fmt -recursive
-          git diff -- infra/terraform/ml-dsa65-staging/main.tf
-
       - name: Terraform format
         run: terraform -chdir=infra/terraform/ml-dsa65-staging fmt -check -recursive
 
       - name: Terraform init without backend
         run: terraform -chdir=infra/terraform/ml-dsa65-staging init -backend=false -input=false
+
+      - name: Temporary provider lockfile diagnostic
+        run: cat infra/terraform/ml-dsa65-staging/.terraform.lock.hcl
 
       - name: Terraform validate
         run: terraform -chdir=infra/terraform/ml-dsa65-staging validate
@@ -47,7 +45,7 @@ jobs:
       - name: Validate IAM least privilege and separation
         run: python3 infra/terraform/ml-dsa65-staging/scripts/validate_iam.py
 
-      - name: Assert ingress has no default or wildcard routes and no Lambda Function URL
+      - name: Assert ingress, disabled-by-default gates, and secret-state boundary
         shell: bash
         run: |
           set -euo pipefail
@@ -57,3 +55,6 @@ jobs:
           grep -Eq 'authorizer_payload_format_version[[:space:]]*=[[:space:]]*"2.0"' "$terraform_dir/main.tf"
           grep -Eq 'enable_simple_responses[[:space:]]*=[[:space:]]*true' "$terraform_dir/main.tf"
           test "$(grep -Ec 'route_key[[:space:]]*=' "$terraform_dir/main.tf")" -eq 2
+          test "$(grep -c '\$request.header.' "$terraform_dir/main.tf")" -eq 10
+          grep -Eq 'default[[:space:]]*=[[:space:]]*false' "$terraform_dir/variables.tf"
+          ! grep -R -nE 'ASTON_SIGNER_HMAC_SECRET|ASTON_SIGNER_HMAC_PREVIOUS_SECRET|ASTON_ACCESS_' "$terraform_dir" --include='*.tf' --include='*.tfvars*'
