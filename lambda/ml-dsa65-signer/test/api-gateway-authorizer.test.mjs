@@ -42,7 +42,7 @@ async function event({ body = Buffer.from('{"payload":"fixture"}'), jwt = token(
   );
   const headers = {
     ...signed,
-    "cf-access-jwt-assertion": jwt,
+    ...(jwt ? { "cf-access-jwt-assertion": jwt } : {}),
     host: "staging.execute-api.invalid",
     "content-type": "application/json",
   };
@@ -64,7 +64,7 @@ test("allows valid Access JWT and HMAC v2 metadata without requiring authorizer 
 
 test("denies missing or forged Access JWT before signer integration", async () => {
   const check = authorizer();
-  assert.deepEqual(await check(await event({ jwt: undefined })), { isAuthorized: false });
+  assert.deepEqual(await check(await event({ jwt: null })), { isAuthorized: false });
   const { privateKey: attackerKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   assert.deepEqual(await check(await event({ jwt: token({}, attackerKey) })), { isAuthorized: false });
 });
