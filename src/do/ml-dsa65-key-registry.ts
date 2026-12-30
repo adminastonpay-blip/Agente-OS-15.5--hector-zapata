@@ -290,7 +290,8 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
  * unchanged; this Durable Object has its own namespace, schema and tenant-scoped API.
  */
 interface MlDsa65RegistryEnv {
-  ISSUER_IDENTITY_STORE: DurableObjectNamespace;
+  ISSUER_IDENTITY_STORE?: DurableObjectNamespace;
+  SOVEREIGN_ISSUER_IDENTITIES?: DurableObjectNamespace;
 }
 
 export class MlDsa65KeyRegistry {
@@ -298,9 +299,10 @@ export class MlDsa65KeyRegistry {
   private readonly issuerIdentityStore: DurableObjectNamespace;
 
   constructor(state: DurableObjectState, env: MlDsa65RegistryEnv) {
-    if (!env?.ISSUER_IDENTITY_STORE) throw new Error("mldsa65_issuer_identity_binding_required");
+    const issuerIdentityStore = env?.SOVEREIGN_ISSUER_IDENTITIES ?? env?.ISSUER_IDENTITY_STORE;
+    if (!issuerIdentityStore) throw new Error("mldsa65_issuer_identity_binding_required");
     this.sql = state.storage.sql;
-    this.issuerIdentityStore = env.ISSUER_IDENTITY_STORE;
+    this.issuerIdentityStore = issuerIdentityStore;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS aston_ml_dsa65_registry_events (
         version INTEGER PRIMARY KEY,
@@ -417,6 +419,9 @@ export class MlDsa65KeyRegistry {
       if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
         return Response.json({ ok: false, error: "mldsa65_approved_command_digest_mismatch" }, { status: 403 });
       }
+      if (history.some((event) => event.approval.reference === body.approval.reference)) {
+        return Response.json({ ok: false, error: "mldsa65_approval_reference_replayed" }, { status: 409 });
+      }
       if (history.some((event) => event.issuer_id === body.issuer_id && event.tenant_id !== body.tenant_id)) {
         return Response.json({ ok: false, error: "mldsa65_issuer_tenant_binding_conflict" }, { status: 409 });
       }
@@ -443,6 +448,16 @@ export class MlDsa65KeyRegistry {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/v1/events/head") {
+      try {
+        const history = await this.readHistory();
+        const last = history[history.length - 1];
+        return Response.json({ ok: true, version: history.length, event_hash: last?.event_hash ?? null });
+      } catch {
+        return Response.json({ ok: false, error: "mldsa65_registry_head_unavailable" }, { status: 503 });
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/v1/events/append") {
       const body = await request.json<unknown>().catch(() => null);
       if (!validEventShape(body) || body.event_hash !== undefined) {
