@@ -8,6 +8,7 @@ on:
       - feat/ml-dsa65-signer-request-auth-20261230
       - feat/ml-dsa65-cloudflare-access-ingress-20261230
       - feat/ml-dsa65-origin-ingress-lockdown-20261230
+      - feat/ml-dsa65-http-api-authorizer-20261230
   pull_request:
     branches:
       - feat/ml-dsa65-lambda-http-adapter-20261230
