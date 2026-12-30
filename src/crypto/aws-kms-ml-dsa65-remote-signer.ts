@@ -39,7 +39,10 @@ function parseDescriptor(value: unknown, config: RemoteMlDsa65SignerConfig): Aws
 export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65SignerConfig): Promise<DurableMlDsa65Signer> {
   let endpoint: URL;
   try { endpoint = new URL(config.endpoint); } catch { throw new RemoteMlDsa65SignerError("SIGNER_CONFIG_INVALID"); }
-  if (endpoint.protocol !== "https:" || !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 ||\n      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(config.authKeyId) || !config.audience ||
+  if (endpoint.protocol !== "https:" ||
+      !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(config.authKeyId) ||
+      !config.audience ||
       !/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.issuerId) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.keyId))
