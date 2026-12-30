@@ -28,44 +28,31 @@ function rows(overrides: Record<number, Partial<{
   });
 }
 
-test("builds a bounded, parameterized Analytics Engine SQL query", () => {
+test("builds a bounded Workers Analytics Engine SQL API query", () => {
   const query = buildAnalyticsEngineMetricsQuery({
-    accountTag: "1".repeat(32),
-    datasetName: "Engine-Analilycs",
+    datasetName: "aston_stage8b_isolated_20261221",
     evaluatedAtMs,
   });
-  assert.match(query.query, /events\.analyticsEngine\."Engine-Analilycs"/);
-  assert.match(query.query, /COUNT\(\*\) AS sample_count/);
+  assert.match(query.query, /FROM "aston_stage8b_isolated_20261221"/);
+  assert.match(query.query, /count\(\) AS sample_count/);
   assert.match(query.query, /SUM\(if\(blob3 = 'server_error'/);
   assert.match(query.query, /quantileExactWeighted\(0\.95\)\(double1, _sample_interval\)/);
-  assert.match(query.query, /blob3 = 'server_error'/);
   assert.match(query.query, /LIMIT 6/);
-  assert.deepEqual(query.params, [
-    "1".repeat(32),
-    new Date(currentStartMs - 5 * 60_000).toISOString(),
-    new Date(currentEndMs).toISOString(),
-  ]);
-  assert.ok(!query.query.includes("1".repeat(32)));
+  assert.match(query.query, /FORMAT JSON$/);
+  assert.match(query.query, /toDateTime\('2027-01-15 07:54:00'\)/);
+  assert.ok(!query.query.includes("accountTag"));
+  assert.equal(Object.keys(query).length, 1);
 });
-
-test("rejects unsafe account, dataset and time parameters", () => {
+test("rejects unsafe dataset and time parameters", () => {
   assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "not-an-account",
-    datasetName: "Engine-Analilycs",
-    evaluatedAtMs,
-  }), /account_tag/);
-  assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "1".repeat(32),
     datasetName: 'x"; DROP TABLE events',
     evaluatedAtMs,
   }), /dataset_name/);
   assert.throws(() => buildAnalyticsEngineMetricsQuery({
-    accountTag: "1".repeat(32),
     datasetName: "Engine-Analilycs",
     evaluatedAtMs: Number.NaN,
   }), /evaluation_time/);
 });
-
 test("maps query-shaped weighted aggregates into contiguous evaluator windows", async () => {
   const input = adaptAnalyticsEngineRows({ rows: rows(), evaluatedAtMs, scopeFingerprint });
   assert.equal(input.baselineWindows.length, 5);
