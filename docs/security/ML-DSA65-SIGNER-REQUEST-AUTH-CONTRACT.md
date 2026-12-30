@@ -1,6 +1,6 @@
 # ML-DSA-65 signer request authentication contract
 
-Status: implementation in progress on the isolated Draft PR branch. The shared HMAC module, Worker request signer, and Lambda verifier are implemented in code; CI and cross-runtime validation remain pending. No staging secret or AWS resource has been provisioned.
+Status: HMAC v2 implementation and local workerd interoperability validation passed in CI on the isolated Draft PR branch. Credential overlap behavior is implemented and unit-tested. No staging secret or AWS resource has been provisioned.
 
 ## Objective
 
@@ -12,15 +12,15 @@ This is service-to-service workload authentication. It does **not** prove the id
 
 Every request, including descriptor reads, must carry:
 
-- protocol version: `aston-signer-auth-v1`
-- issuer: configured Worker workload identifier
+- protocol version: `aston-signer-auth-v2`
+- HMAC credential key ID: identifier for the active or explicitly accepted previous secret (distinct from the KMS signing key ID)\n- issuer: configured Worker workload identifier
 - audience: exact signer service identifier
 - key reference: exact configured staging KMS key ARN
 - HTTP method and canonical path
 - issued-at timestamp in Unix seconds, within a short configured skew window
 - unique UUIDv4 request nonce
 - SHA-256 digest of the exact HTTP body bytes (empty body for descriptor reads)
-- HMAC-SHA-256 signature over the canonical envelope and body digest
+- HMAC-SHA-256 signature over the canonical envelope and body digest, including the credential key ID
 
 The secret is a high-entropy service credential provisioned independently into the Worker secret store and Lambda secret store. It must never be sent in a request, logged, returned, or committed. The HMAC signature authenticates possession of the shared workload secret; it does not provide non-repudiation and must not be represented as a human signature.
 
@@ -46,7 +46,7 @@ No KMS call may occur before all checks succeed. Replays, stale requests, wrong 
 
 ## Rotation and operations
 
-- Support a controlled credential key identifier and overlapping rotation window; never silently fall back to bearer-only authentication.
+- Worker signs only with the active HMAC credential ID. Lambda may accept one previous credential ID/secret pair during an explicit bounded overlap window.\n- Rotation order: configure Lambda with new active plus old previous; switch Worker to new active; drain old Worker instances; remove previous credential. IDs are never reused with different material.\n- Never silently fall back to bearer-only authentication.
 - Credentials are injected from secret managers, never stored in source, workflow logs, artifacts, or PR descriptions.
 - Restrict ingress to the intended Worker-to-Lambda path (origin lockdown / authenticated gateway). HMAC is not a substitute for network ingress restrictions.
 - Rate-limit and alert on repeated authentication failures without logging the secret or full signature.
@@ -60,7 +60,7 @@ Negative: missing/duplicate headers; wrong protocol, issuer, audience, key ARN, 
 ## Acceptance gates
 
 - Implementation in both Worker bridge and Lambda verifier using identical canonicalization and test vectors.
-- Deterministic cross-runtime test vectors (Node.js 22 and Cloudflare Workers runtime).
+- Deterministic cross-runtime test vectors (Node.js 22 and Cloudflare workerd); CI validates a fixed vector, body mutation, replay, and previous-key overlap in local workerd.
 - Constant-time MAC comparison and raw-body digest verification.
 - CI proving every negative case is rejected before KMS invocation.
 - Independent security review of canonicalization, replay handling, key rotation, and ingress restrictions.
@@ -68,4 +68,4 @@ Negative: missing/duplicate headers; wrong protocol, issuer, audience, key ARN, 
 
 ## Current boundary
 
-This PR implements request-bound HMAC in the Worker bridge and Lambda verifier, including raw-body verification and durable nonce consumption before KMS. The deterministic unit vector and negative pre-KMS tests are authored; they must pass in CI before this implementation is considered validated. Credential rotation overlap, ingress restrictions, real AWS/DynamoDB staging validation, and independent review remain outstanding. No staging secret or AWS resource has been provisioned, no Worker/Lambda has been deployed, and production use is not authorized. The shared HMAC secret must be provisioned separately and identically in the Worker and Lambda secret stores before any staging rehearsal.
+The implementation uses request-bound HMAC v2 in the Worker bridge and Lambda verifier, including raw-body verification, explicit credential key IDs, active/previous overlap acceptance, and durable nonce consumption before KMS. CI passed the Node 22 tests and local Cloudflare workerd fixed-vector, body-mutation, replay, and rotation-overlap tests. Credential rotation has not been performed against real secret stores; ingress restrictions, real AWS/DynamoDB staging validation, and independent review remain outstanding. No staging secret or AWS resource has been provisioned, no Worker/Lambda has been deployed, and production use is not authorized. The shared HMAC secret must be provisioned separately and identically in the Worker and Lambda secret stores before any staging rehearsal.
