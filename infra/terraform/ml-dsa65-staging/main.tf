@@ -3,7 +3,7 @@ data "aws_partition" "current" {}
 
 resource "aws_kms_key" "ml_dsa65" {
   description = "ASTON ML-DSA-65 staging signing key; never production."
-  key_spec = "ML_DSA_65"
+  customer_master_key_spec = "ML_DSA_65"
   key_usage = "SIGN_VERIFY"
   deletion_window_in_days = 30
   is_enabled = true
