@@ -55,10 +55,11 @@ describe("ASTON RecoveryWorkflow operational resilience — isolated remote D1",
       const persisted = await persistRecoveryJournalD1(db, interrupted);
       expect(persisted.workflow_instance_id).toBe(interrupted.workflow_instance_id);
       expect(await countPrefix()).toBe(rowsBeforeInterrupt + 1);
-      console.log(`INTERRUPTION_POINT: committed ${interrupted.workflow_instance_id}; exiting process before acknowledgement`);
-      // Deliberately terminate this Vitest/workerd host after D1 committed but before
-      // the caller receives a normal test completion. The next invocation is a new process.
-      process.exit(86);
+      console.log(`INTERRUPTION_POINT: committed ${interrupted.workflow_instance_id}; controlled interruption before acknowledgement`);
+      // Vitest owns the test process and intercepts process.exit(). Represent the
+      // interruption as a unique sentinel failure; the runner accepts it only when
+      // this exact marker is present, then starts a fresh Vitest process for recovery.
+      throw new Error("ASTON_EXPECTED_INTERRUPTION_AFTER_DURABLE_COMMIT");
     }
 
     const interrupted = record("interrupted-commit", tenantA, "committed-before-ack");
