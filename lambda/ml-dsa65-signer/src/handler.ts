@@ -16,12 +16,13 @@ function createRuntime() {
   const keyArn = required("ASTON_KMS_KEY_ARN");
   const issuerId = required("ASTON_ISSUER_ID");
   const keyId = required("ASTON_KEY_ID");
-  const serviceToken = required("ASTON_SIGNER_SERVICE_TOKEN");
+  const authSecret = required("ASTON_SIGNER_HMAC_SECRET");
+  const audience = required("ASTON_SIGNER_AUDIENCE");
   const nonceTableName = required("ASTON_NONCE_TABLE_NAME");
 
   if (!/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(keyArn))
     throw new Error("lambda_kms_key_arn_invalid");
-  if (serviceToken.length < 24) throw new Error("lambda_service_token_invalid");
+  if (new TextEncoder().encode(authSecret).length < 32 || !audience.trim()) throw new Error("lambda_request_auth_configuration_invalid");
 
   // Lambda execution-role credentials only. No static credentials are accepted.
   const kmsClient = new KMSClient({ region });
@@ -37,7 +38,7 @@ function createRuntime() {
     PutItemCommand,
   });
   const webHandler = createAwsKmsMlDsa65RuntimeHandler(
-    { keyArn, issuerId, keyId, serviceToken },
+    { keyArn, issuerId, keyId, audience, authSecret },
     { kms, nonces },
   );
   return createAwsLambdaHttpApiV2Handler(webHandler);
