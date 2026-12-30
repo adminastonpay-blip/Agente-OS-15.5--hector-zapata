@@ -128,6 +128,9 @@ jobs:
       - name: AWS Lambda HTTP API v2 event adapter tests
         run: npm run test:aws-kms-lambda-http-adapter
 
+      - name: DynamoDB durable signer nonce replay and expiry tests
+        run: npm run test:aws-kms-dynamodb-nonce-store
+
       - name: Recovery Journal D1 persistence, restart, idempotency, and tenant isolation (local D1 only)
         run: npm run test:recovery-journal-d1-integration
 
