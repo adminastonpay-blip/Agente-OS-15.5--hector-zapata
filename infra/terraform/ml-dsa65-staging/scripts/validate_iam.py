@@ -70,4 +70,4 @@ assert trust["Statement"] == [{
     "Principal": {"Service": "lambda.amazonaws.com"},
     "Action": "sts:AssumeRole",
 }]
-print("PASS: authorizer CloudWatch-only; signer scoped to CloudWatch + exact staging KMS key + exact nonce table.")
+print("PASS: authorizer is CloudWatch-only; signer has only exact staging KMS and nonce-table permissions.")
