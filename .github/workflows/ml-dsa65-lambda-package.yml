@@ -62,6 +62,12 @@ jobs:
       - name: Run request-bound HMAC and pre-KMS rejection tests
         run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-remote-signer.test.mts
 
+      - name: Install locked ASTON Worker test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run request authentication in real local Cloudflare workerd runtime
+        run: npx vitest run --config vitest.ml-dsa65-auth.config.mts
+
       - name: Build Lambda handler
         run: npm run build --prefix lambda/ml-dsa65-signer
 
