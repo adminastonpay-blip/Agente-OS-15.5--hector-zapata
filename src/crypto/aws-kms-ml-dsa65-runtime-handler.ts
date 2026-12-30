@@ -19,7 +19,7 @@ export interface KmsRuntimePort {
     KeyId?: string; SigningAlgorithm?: string; Signature?: Uint8Array;
   }>;
 }
-export interface SignerRuntimeConfig { keyArn: string; issuerId: string; keyId: string; audience: string; authSecret: string; now?: () => number; }
+export interface SignerRuntimeConfig { keyArn: string; issuerId: string; keyId: string; audience: string; authKeyId: string; authSecret: string; authPreviousKeyId?: string; authPreviousSecret?: string; now?: () => number; }
 export interface SignerNonceStore { claim(nonce: string): Promise<boolean>; }
 export interface SignerRuntimeDependencies { kms: KmsRuntimePort; nonces: SignerNonceStore; }
 
@@ -41,10 +41,22 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export function createAwsKmsMlDsa65RuntimeHandler(
   config: SignerRuntimeConfig, dependencies: SignerRuntimeDependencies,
 ): (request: Request) => Promise<Response> {
+  const previousPairPresent = config.authPreviousKeyId !== undefined || config.authPreviousSecret !== undefined;
   if (!/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
-      !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 || !config.audience)
+      !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 || !config.audience ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(config.authKeyId) ||
+      (previousPairPresent && (!config.authPreviousKeyId || !config.authPreviousSecret ||
+        new TextEncoder().encode(config.authPreviousSecret).length < 32 ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(config.authPreviousKeyId) ||
+        config.authPreviousKeyId === config.authKeyId)))
     throw new TypeError("signer_runtime_configuration_invalid");
-  const authConfig: SignerRequestAuthConfig = { secret: config.authSecret, issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn, now: config.now };
+  const acceptedCredentials: Record<string, string> = { [config.authKeyId]: config.authSecret };
+  if (config.authPreviousKeyId && config.authPreviousSecret)
+    acceptedCredentials[config.authPreviousKeyId] = config.authPreviousSecret;
+  const authConfig: SignerRequestAuthConfig = {
+    secret: config.authSecret, keyId: config.authKeyId, acceptedCredentials,
+    issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn, now: config.now,
+  };
   return async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname;
     let rawBody: Uint8Array;
