@@ -23,9 +23,9 @@ Authorizer role:
 - No KMS, DynamoDB, Lambda invoke, Secrets Manager, SSM, or IAM permissions.
 
 Signer role:
-- logs:CreateLogStream and logs:PutLogEvents scoped to its own log group.
 - kms:Sign, kms:DescribeKey, kms:GetPublicKey scoped to the exact staging ML-DSA-65 key ARN.
 - dynamodb:PutItem scoped to the exact staging nonce-table ARN.
+- No CloudWatch, KMS wildcard, DynamoDB wildcard, kms:*, dynamodb:*, or read/list/delete permissions.
 - No KMS wildcard, DynamoDB wildcard, kms:*, dynamodb:*, or read/list/delete permissions.
 
 The CloudWatch log stream child resource uses a constrained :* suffix because Lambda creates dynamic log stream names. This is the only IAM wildcard and is restricted to the one function's log group; there are no wildcard API routes or wildcard KMS/DynamoDB resources.
