@@ -7,11 +7,15 @@
  */
 import type { SignerNonceStore } from "./aws-kms-ml-dsa65-runtime-handler";
 
+export interface DynamoDbAttributeValue {
+  S?: string;
+  N?: string;
+}
 export interface DynamoDbPutItemInput {
   TableName: string;
-  Item: Record<string, unknown>;
+  Item: Record<string, DynamoDbAttributeValue>;
   ConditionExpression: string;
-  ExpressionAttributeValues: Record<string, unknown>;
+  ExpressionAttributeValues: Record<string, DynamoDbAttributeValue>;
 }
 export interface DynamoDbPutItemCommandConstructor {
   new (input: DynamoDbPutItemInput): unknown;
