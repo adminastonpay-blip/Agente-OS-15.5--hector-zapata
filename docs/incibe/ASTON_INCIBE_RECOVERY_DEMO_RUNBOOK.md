@@ -109,6 +109,16 @@ No escribir literalmente `<RUN_ID>` ni `ID_NUEVO`: reemplazarlo por el número r
 
 Para una nueva presentación, usar una ejecución reciente y citar su propio SHA y run ID; la ejecución de referencia no reemplaza la repetición sobre una versión posterior.
 
+**Repetición confirmatoria en `main` (2026-12-29):**
+
+- [Run #52659163191](https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/actions/runs/52659163191), job `162962900565`.
+- SHA ejecutado: `58c46c3c3bd44d94bfa69ce0e1df9b34c9fab2cf` (merge commit de PR #410).
+- Resultado: workflow `completed / success`; los cinco controles volvieron a pasar en el D1 dedicado de staging.
+- Limpieza: cinco filas sintéticas creadas y eliminadas; `remaining=0`; evidencia previa preservada; total de filas antes/después `4/4`.
+- La anotación `ASTON_EXPECTED_INTERRUPTION_AFTER_DURABLE_COMMIT` es el sentinel intencional de interrupción lógica; la verificación posterior se ejecutó en una invocación Vitest nueva.
+
+Esta repetición confirma el comportamiento en el SHA indicado. No sustituye el ensayo independiente ni cambia las limitaciones: interrupción lógica controlada, fallo D1 inyectado, staging no productivo.
+
 ## 5. Controles demostrados y evidencia esperada
 
 | Control | Acción sintética | Evidencia esperada en logs |
