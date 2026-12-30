@@ -81,7 +81,7 @@ locals {
 
   authorizer_invoke_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
 
-  signer_lambda_arn = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
+  signer_lambda_arn     = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
 }
 
 # Enabled only after the separate, secret-safe Lambda release process has deployed both functions.
@@ -115,21 +115,21 @@ resource "aws_apigatewayv2_integration" "signer" {
 }
 
 resource "aws_apigatewayv2_route" "sign" {
-  count             = var.enable_api_gateway ? 1 : 0
-  api_id            = aws_apigatewayv2_api.signer[0].id
-  route_key         = "POST /v1/sign"
-  target            = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
+  count              = var.enable_api_gateway ? 1 : 0
+  api_id             = aws_apigatewayv2_api.signer[0].id
+  route_key          = "POST /v1/sign"
+  target             = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
   authorization_type = "CUSTOM"
-  authorizer_id     = aws_apigatewayv2_authorizer.signer[0].id
+  authorizer_id      = aws_apigatewayv2_authorizer.signer[0].id
 }
 
 resource "aws_apigatewayv2_route" "descriptor" {
-  count             = var.enable_api_gateway ? 1 : 0
-  api_id            = aws_apigatewayv2_api.signer[0].id
-  route_key         = "GET /v1/descriptor"
-  target            = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
+  count              = var.enable_api_gateway ? 1 : 0
+  api_id             = aws_apigatewayv2_api.signer[0].id
+  route_key          = "GET /v1/descriptor"
+  target             = "integrations/${aws_apigatewayv2_integration.signer[0].id}"
   authorization_type = "CUSTOM"
-  authorizer_id     = aws_apigatewayv2_authorizer.signer[0].id
+  authorizer_id      = aws_apigatewayv2_authorizer.signer[0].id
 }
 
 resource "aws_apigatewayv2_stage" "staging" {
