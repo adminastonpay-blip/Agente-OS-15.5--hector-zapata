@@ -77,13 +77,14 @@ test("durable DC-PQ issuer signs canonical domain-separated bytes using the inje
   assert.equal(new TextDecoder().decode(calls[0]),
     "ASTON:DecisionCertificate:DC-PQ\u0000" + canonicalJson(unsigned));
   assert.equal(issued.certificate.sig_alg, "ML-DSA-65");
-  assert.equal(issued.trustKey.algorithm, "ML-DSA-65");
-  assert.equal(issued.trustKey.issuer_id, descriptor.issuer_id);
-  assert.equal(issued.trustKey.key_id, descriptor.key_id);
-  assert.equal(issued.trustKey.public_key_spki_der_b64, descriptor.public_key_spki_der_b64);
+  assert.equal(issued.publicKeyRegistration.algorithm, "ML-DSA-65");
+  assert.equal(issued.publicKeyRegistration.tenant_id, "tenant-alpha");
+  assert.equal(issued.publicKeyRegistration.issuer_id, descriptor.issuer_id);
+  assert.equal(issued.publicKeyRegistration.key_id, descriptor.key_id);
+  assert.equal(issued.publicKeyRegistration.public_key_spki_der_b64, descriptor.public_key_spki_der_b64);
   assert.equal((await issued.exportPublicKeySpkiDerBase64()), descriptor.public_key_spki_der_b64);
   assert.equal(issued.certificate.signature.length > 0, true);
-  assert.equal("private_key" in issued.trustKey, false);
+  assert.equal("private_key" in issued.publicKeyRegistration, false);
 });
 
 test("durable DC-PQ issuer rejects tenant, issuer, or key substitution before signing", async () => {
