@@ -6,7 +6,7 @@ Status: request-bound HMAC v2 with credential key IDs, active/previous overlap v
 
 1. ASTON Worker calls a fixed HTTPS signer endpoint using a request-bound HMAC-SHA-256 envelope; the shared workload secret is never transmitted.
 2. The v2 envelope binds protocol version, HMAC credential key ID, Worker issuer, exact signer audience, exact staging key ARN, HTTP method/path, issued-at time, UUIDv4 nonce and SHA-256 of the exact raw body bytes. The Lambda accepts an active credential and, only during a bounded rotation window, one explicitly configured previous credential. Lambda verifies the MAC with Web Crypto, checks freshness and atomically consumes the nonce before parsing the body or invoking KMS.
-3. The endpoint must be fronted by Cloudflare Access service authentication and an origin policy that prevents direct public bypass. HMAC authenticates the service workload, not a human identity or non-repudiation.
+3. The Lambda entrypoint independently validates the Cf-Access-Jwt-Assertion RS256 JWT against the configured Cloudflare Access issuer JWKS, exact application audience, expiry/not-before/issued-at, and an explicit subject allowlist. Missing assertions, unknown keys, invalid signatures, stale JWKS/network failures, and claim mismatches fail closed before HMAC nonce consumption or KMS. The endpoint must also be fronted by Cloudflare Access service authentication and an origin policy that prevents direct public bypass. HMAC authenticates the service workload, not a human identity or non-repudiation.
 4. The AWS Lambda execution role is the only principal allowed to call DescribeKey, GetPublicKey, and Sign on one exact staging key ARN.
 5. AWS KMS owns the asymmetric private key. Only public DER-SPKI and its SHA-256 fingerprint leave KMS.
 6. The signer returns the signature and bound request metadata. The Worker verifies request ID, payload digest, exact key ARN, algorithm, message type, and 3309-byte signature before returning it to the DC-PQ issuer.
@@ -66,6 +66,10 @@ Before any real AWS call, request explicit approval for:
 6. Run one real signing rehearsal and independent OpenSSL verification; no production resources or deployments.
 
 No permission for any of these actions is implied by authorization to implement and test code.
+
+## Cloudflare Access ingress configuration (not provisioned)
+
+The Lambda requires ASTON_ACCESS_ISSUER, ASTON_ACCESS_AUDIENCE, and ASTON_ACCESS_ALLOWED_SUBJECTS. The allowed subjects are exact comma-separated JWT sub values; there is no wildcard or email-domain fallback. JWKS are fetched from the issuer /cdn-cgi/access/certs endpoint, cached only for a bounded Cache-Control/configured interval (maximum five minutes), and never accepted stale after expiry or fetch failure. The assertion is independent from HMAC workload authentication and does not establish human approval attribution. CI uses generated ephemeral RSA keys and synthetic JWTs only. No Access application, policy, secret, origin restriction, or deployed ingress has been configured or verified.
 
 ## HMAC configuration (not provisioned)
 
