@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 import { createRemoteAwsKmsMlDsa65Signer, RemoteMlDsa65SignerError } from "../src/crypto/aws-kms-ml-dsa65-remote-signer.ts";
 import { createAwsKmsMlDsa65RuntimeHandler, type KmsRuntimePort } from "../src/crypto/aws-kms-ml-dsa65-runtime-handler.ts";
 import { createAwsSdkV3KmsPort } from "../src/crypto/aws-kms-sdk-v3-port.ts";
-import { createSignerRequestAuthHeaders, type SignerRequestAuthConfig } from "../src/crypto/signer-request-auth.ts";
+import { createSignerRequestAuthHeaders, verifySignerRequestAuth, type SignerRequestAuthConfig } from "../src/crypto/signer-request-auth.ts";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 const arn = "arn:aws:kms:sa-east-1:123456789012:key/12345678-1234-1234-1234-123456789012";
