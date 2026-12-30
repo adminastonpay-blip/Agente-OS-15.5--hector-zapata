@@ -11,12 +11,20 @@ function required(name: string): string {
   return value.trim();
 }
 
+function optional(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
 function createRuntime() {
   const region = required("AWS_REGION");
   const keyArn = required("ASTON_KMS_KEY_ARN");
   const issuerId = required("ASTON_ISSUER_ID");
   const keyId = required("ASTON_KEY_ID");
   const authSecret = required("ASTON_SIGNER_HMAC_SECRET");
+  const authKeyId = required("ASTON_SIGNER_HMAC_KEY_ID");
+  const authPreviousSecret = optional("ASTON_SIGNER_HMAC_PREVIOUS_SECRET");
+  const authPreviousKeyId = optional("ASTON_SIGNER_HMAC_PREVIOUS_KEY_ID");
   const audience = required("ASTON_SIGNER_AUDIENCE");
   const nonceTableName = required("ASTON_NONCE_TABLE_NAME");
 
@@ -38,7 +46,7 @@ function createRuntime() {
     PutItemCommand,
   });
   const webHandler = createAwsKmsMlDsa65RuntimeHandler(
-    { keyArn, issuerId, keyId, audience, authSecret },
+    { keyArn, issuerId, keyId, audience, authKeyId, authSecret, authPreviousKeyId, authPreviousSecret },
     { kms, nonces },
   );
   return createAwsLambdaHttpApiV2Handler(webHandler);
