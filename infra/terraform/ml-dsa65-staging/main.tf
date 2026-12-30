@@ -79,9 +79,9 @@ locals {
     "$request.header.x-aston-signature",
   ]
 
-  authorizer_invoke_arn = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
+  authorizer_invoke_arn       = "arn:${data.aws_partition.current.partition}:apigateway:${var.aws_region}:lambda:path/2015-03-31/functions/arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.authorizer_lambda_name}/invocations"
 
-  signer_lambda_arn     = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
+  signer_lambda_arn           = "arn:${data.aws_partition.current.partition}:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.signer_lambda_name}"
 }
 
 # Enabled only after the separate, secret-safe Lambda release process has deployed both functions.
