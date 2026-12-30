@@ -64,7 +64,9 @@
     "test:ml-dsa65-dc-pq-e2e": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-dc-pq-e2e.test.mts",
     "test:ml-dsa65-key-lifecycle-gateway": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-key-lifecycle-gateway.test.mts",
     "test:ml-dsa65-worker-pipeline": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-worker-pipeline.integration.test.mts",
-    "test:aws-kms-ml-dsa65-remote-bridge": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-remote-signer.test.mts"
+    "test:aws-kms-ml-dsa65-remote-bridge": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-remote-signer.test.mts",
+    "test:aws-kms-lambda-http-adapter": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-lambda-http-adapter.test.mts",
+    "test:aws-kms-dynamodb-nonce-store": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-dynamodb-nonce-store.test.mts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",
