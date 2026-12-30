@@ -95,25 +95,35 @@ jobs:
       - name: Run built Lambda entrypoint fail-closed tests
         run: node --test lambda/ml-dsa65-signer/test/handler.test.mjs
 
-      - name: Assemble production-only Lambda deployment package
+      - name: Assemble isolated authorizer and signer deployment packages
         shell: bash
         run: |
           set -euo pipefail
-          package_dir="$RUNNER_TEMP/aston-ml-dsa65-lambda-package"
-          archive="$RUNNER_TEMP/aston-ml-dsa65-lambda.zip"
-          mkdir -p "$package_dir"
-          cp lambda/ml-dsa65-signer/dist/handler.mjs "$package_dir/handler.mjs"
-          cp lambda/ml-dsa65-signer/dist/authorizer.mjs "$package_dir/authorizer.mjs"
-          cp lambda/ml-dsa65-signer/package.json "$package_dir/package.json"
-          cp lambda/ml-dsa65-signer/package-lock.json "$package_dir/package-lock.json"
-          npm ci --prefix "$package_dir" --omit=dev --no-audit --no-fund
-          (
-            cd "$package_dir"
-            zip -qr "$archive" handler.mjs authorizer.mjs package.json package-lock.json node_modules
-          )
-          unzip -t "$archive"
-          unzip -Z1 "$archive" | grep -Fx 'handler.mjs'
-          unzip -Z1 "$archive" | grep -Fx 'authorizer.mjs'
-          unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-kms/package.json'
-          unzip -Z1 "$archive" | grep -F 'node_modules/@aws-sdk/client-dynamodb/package.json'
-          echo "PASS: Lambda archive contains the handler and both production AWS SDK v3 clients."
+          authorizer_dir="$RUNNER_TEMP/aston-ml-dsa65-authorizer-package"
+          signer_dir="$RUNNER_TEMP/aston-ml-dsa65-signer-package"
+          authorizer_archive="$RUNNER_TEMP/aston-ml-dsa65-authorizer.zip"
+          signer_archive="$RUNNER_TEMP/aston-ml-dsa65-signer.zip"
+          mkdir -p "$authorizer_dir" "$signer_dir"
+
+          # The authorizer is fully bundled and must not carry KMS/DynamoDB SDK packages.
+          cp lambda/ml-dsa65-signer/dist/authorizer.mjs "$authorizer_dir/authorizer.mjs"
+          if grep -Eq '@aws-sdk/client-(kms|dynamodb)' "$authorizer_dir/authorizer.mjs"; then
+            echo "FAIL: authorizer bundle contains an AWS SDK dependency."
+            exit 1
+          fi
+          (cd "$authorizer_dir" && zip -q "$authorizer_archive" authorizer.mjs)
+          unzip -t "$authorizer_archive"
+          test "$(unzip -Z1 "$authorizer_archive" | wc -l)" -eq 1
+          unzip -Z1 "$authorizer_archive" | grep -Fx 'authorizer.mjs'
+
+          # Only the signer package receives the AWS SDK clients required for KMS and DynamoDB.
+          cp lambda/ml-dsa65-signer/dist/handler.mjs "$signer_dir/handler.mjs"
+          cp lambda/ml-dsa65-signer/package.json "$signer_dir/package.json"
+          cp lambda/ml-dsa65-signer/package-lock.json "$signer_dir/package-lock.json"
+          npm ci --prefix "$signer_dir" --omit=dev --no-audit --no-fund
+          (cd "$signer_dir" && zip -qr "$signer_archive" handler.mjs package.json package-lock.json node_modules)
+          unzip -t "$signer_archive"
+          unzip -Z1 "$signer_archive" | grep -Fx 'handler.mjs'
+          unzip -Z1 "$signer_archive" | grep -F 'node_modules/@aws-sdk/client-kms/package.json'
+          unzip -Z1 "$signer_archive" | grep -F 'node_modules/@aws-sdk/client-dynamodb/package.json'
+          echo "PASS: authorizer and signer are packaged separately; only signer ZIP contains AWS SDK clients."
