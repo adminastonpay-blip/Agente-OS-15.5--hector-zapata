@@ -40,13 +40,16 @@ function run(command, args, env = process.env) {
   process.stderr.write(result.stderr);
   if (result.status !== 0) throw new Error(`${command} exited with ${result.status}`);
 }
-function runExpectedExit(command, args, expected, env = process.env) {
+function runExpectedInterruption(command, args, env = process.env) {
   const result = invoke(command, args, env);
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
-  if (result.status !== expected) {
-    throw new Error(`${command} expected exit ${expected}, received ${result.status}`);
+  const output = result.stdout + result.stderr;
+  const marker = "ASTON_EXPECTED_INTERRUPTION_AFTER_DURABLE_COMMIT";
+  if (result.status !== 1 || !output.includes(marker)) {
+    throw new Error(`${command} did not produce the expected controlled interruption (status=${result.status}, marker=${output.includes(marker)})`);
   }
+  console.log("EXPECTED_INTERRUPTION_CONFIRMED: durable commit completed; Vitest ended this invocation with the explicit sentinel.");
 }
 function parseJsonOutput(output) {
   const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
@@ -148,7 +151,7 @@ try {
     "vitest", "run", "--config", "vitest.recovery-workflow-staging.config.mts",
     "tests/recovery-workflow-staging/resilience-suite.test.ts",
   ];
-  runExpectedExit("npx", resilienceArgs, 86, {
+  runExpectedInterruption("npx", resilienceArgs, {
     ...process.env, ALLOW_REMOTE_STAGING_SMOKE: "1",
   });
 
