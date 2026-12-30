@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/handler.mjs && esbuild src/authorizer.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/authorizer.mjs"
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/handler.mjs && esbuild src/authorizer.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/authorizer.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.0.0",
