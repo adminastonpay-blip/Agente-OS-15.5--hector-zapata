@@ -25,10 +25,9 @@ Authorizer role:
 Signer role:
 - kms:Sign, kms:DescribeKey, kms:GetPublicKey scoped to the exact staging ML-DSA-65 key ARN.
 - dynamodb:PutItem scoped to the exact staging nonce-table ARN.
-- No CloudWatch, KMS wildcard, DynamoDB wildcard, kms:*, dynamodb:*, or read/list/delete permissions.
-- No KMS wildcard, DynamoDB wildcard, kms:*, dynamodb:*, or read/list/delete permissions.
+- No CloudWatch, wildcard resources, kms:*, dynamodb:*, or read/list/delete permissions.
 
-The CloudWatch log stream child resource uses a constrained :* suffix because Lambda creates dynamic log stream names. This is the only IAM wildcard and is restricted to the one function's log group; there are no wildcard API routes or wildcard KMS/DynamoDB resources.
+The authorizer CloudWatch log stream child resource uses a constrained :* suffix because Lambda creates dynamic log stream names. This is the only IAM wildcard, restricted to the authorizer's own log group; there are no wildcard API routes, KMS resources, or DynamoDB resources. The signer role has no wildcard resources.
 
 ## Secrets and Terraform state boundary
 
