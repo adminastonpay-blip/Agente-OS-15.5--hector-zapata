@@ -69,12 +69,12 @@ test("active and previous HMAC credentials overlap by key id; unknown and retire
   const oldDuringOverlap = await make(previousConfig, "423e4567-e89b-42d3-a456-426614174000");
   assert.equal(await verifySignerRequestAuth(oldDuringOverlap, new Uint8Array(), activeConfig,
     async n => { accepted.push(n); return true; }), true);
-  const activeRequest = await make(authConfig, "523e4567-e89b-42d3-a456-426614174000");
+  const activeRequest = await make(authConfig, "00000000-0000-4000-8000-000000000005");
   assert.equal(await verifySignerRequestAuth(activeRequest, new Uint8Array(), activeConfig,
     async n => { accepted.push(n); return true; }), true);
   const retired = await make(previousConfig, "623e4567-e89b-42d3-a456-426614174000");
   assert.equal(await verifySignerRequestAuth(retired, new Uint8Array(), authConfig, async () => true), false);
-  const unknown = await make(authConfig, "723e4567-e89b-42d3-a456-426614174000");
+  const unknown = await make(authConfig, "00000000-0000-4000-8000-000000000007");
   unknown.headers.set("x-aston-auth-key-id", "unknown-key-id");
   assert.equal(await verifySignerRequestAuth(unknown, new Uint8Array(), activeConfig, async () => true), false);
   assert.equal(accepted.length, 2);
