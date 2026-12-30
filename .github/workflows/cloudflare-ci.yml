@@ -9,13 +9,13 @@ on:
       - aston/centralized-inference-gate
       - feat/q05-2-2-authenticated-issuer-gateway-v2
       - feat/ml-dsa65-runtime-gateway-binding-20261230
+      - fix/ml-dsa65-least-privilege-worker-e2e-20261230
   pull_request:
     branches:
       - main
       - 'security/**'
-      - docs/ml-dsa65-staging-rehearsal-20261230
+      - feat/ml-dsa65-runtime-gateway-binding-20261230
       - feat/ml-dsa65-durable-dc-pq-issuer-20261230
-      - docs/ml-dsa65-staging-rehearsal-20261230
   workflow_dispatch:
 
 permissions:
