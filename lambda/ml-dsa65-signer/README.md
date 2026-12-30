@@ -20,12 +20,20 @@ This package is the deployment composition layer for the existing provider-neutr
 - `ASTON_SIGNER_SERVICE_TOKEN` — inject from the deployment secret manager
 - `ASTON_NONCE_TABLE_NAME` — one exact staging nonce table
 
-## Build
+## Build and package
 
-Run `npm install` in this directory to resolve the AWS SDK v3 clients and generate the package lockfile, then `npm run build`. The build emits `dist/handler.mjs`; package dependencies remain external and must be included in the Lambda deployment artifact.
+Run `npm ci` in this directory to install the exact AWS SDK v3 dependency graph from the committed lockfile, then `npm run build`. The build emits `dist/handler.mjs`.
 
-Before this package is considered reproducible, commit the generated `package-lock.json` and add a CI job that runs `npm ci` and `npm run build` in this directory.
+The isolated GitHub Actions workflow `ML-DSA-65 Lambda package validation` runs on the package-validation branch and on pull requests targeting this feature branch. It performs:
+
+- locked dependency installation;
+- Node.js 22 TypeScript syntax validation and strict typecheck of the Lambda entrypoint plus imported signer modules;
+- a fail-closed entrypoint test proving missing runtime configuration returns only a generic 503 response;
+- the esbuild production build;
+- assembly and integrity inspection of a deployment ZIP containing the handler and production-only AWS SDK v3 KMS and DynamoDB dependencies.
+
+The ZIP is built and inspected in the ephemeral CI runner; it is not deployed or uploaded. The package is not considered production-verified by these checks.
 
 ## Explicit boundaries
 
-This code does not create AWS resources, IAM roles, KMS keys, DynamoDB tables, Lambda functions, API Gateway routes, Cloudflare secrets, Worker bindings, or deployments. It is not evidence of a real AWS signature. A separately approved staging provisioning and signing rehearsal is still required, followed by independent OpenSSL 3.5+ verification.
+This code does not create AWS resources, IAM roles, KMS keys, DynamoDB tables, Lambda functions, API Gateway routes, Cloudflare secrets, Worker bindings, or deployments. The fail-closed entrypoint test uses missing configuration and does not exercise a live AWS account. It is not evidence of a real AWS signature. A separately approved staging provisioning and signing rehearsal is still required, followed by independent OpenSSL 3.5+ verification.
