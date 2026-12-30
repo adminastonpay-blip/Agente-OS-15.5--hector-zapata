@@ -2,12 +2,6 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "SignerWriteOnlyOwnLogs",
-      "Effect": "Allow",
-      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "${log_group_arn}:*"
-    },
-    {
       "Sid": "SignerUseOnlyStagingMlDsa65Key",
       "Effect": "Allow",
       "Action": ["kms:Sign", "kms:DescribeKey", "kms:GetPublicKey"],
