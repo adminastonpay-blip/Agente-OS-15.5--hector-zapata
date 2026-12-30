@@ -1,9 +1,9 @@
 import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { DescribeKeyCommand, GetPublicKeyCommand, KMSClient, SignCommand } from "@aws-sdk/client-kms";
-import { createAwsLambdaHttpApiV2Handler } from "../../src/crypto/aws-kms-lambda-http-adapter.ts";
-import { DynamoDbSignerNonceStore } from "../../src/crypto/aws-kms-dynamodb-nonce-store.ts";
-import { createAwsKmsMlDsa65RuntimeHandler } from "../../src/crypto/aws-kms-ml-dsa65-runtime-handler.ts";
-import { createAwsSdkV3KmsPort } from "../../src/crypto/aws-kms-sdk-v3-port.ts";
+import { createAwsLambdaHttpApiV2Handler } from "../../../src/crypto/aws-kms-lambda-http-adapter.ts";
+import { DynamoDbSignerNonceStore } from "../../../src/crypto/aws-kms-dynamodb-nonce-store.ts";
+import { createAwsKmsMlDsa65RuntimeHandler } from "../../../src/crypto/aws-kms-ml-dsa65-runtime-handler.ts";
+import { createAwsSdkV3KmsPort } from "../../../src/crypto/aws-kms-sdk-v3-port.ts";
 
 function required(name: string): string {
   const value = process.env[name];
