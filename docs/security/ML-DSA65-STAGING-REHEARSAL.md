@@ -1,6 +1,6 @@
 # ML-DSA-65 isolated staging rehearsal
 
-Status: PREPARATION ONLY — not executable end-to-end until the runtime signer bridge and independent-verifier handoff are implemented and reviewed.
+Status: CODE-LEVEL AUTHORIZATION FIX PREPARED; runtime AWS signer bridge and independent-verifier handoff remain blocking. Worker integration tests use mocked Access JWKS, approval token signing, rate-limit DO, and registry DO; they are not staging or AWS evidence.
 
 ## Safety boundary
 
@@ -17,7 +17,7 @@ Status: PREPARATION ONLY — not executable end-to-end until the runtime signer 
 2. Wire the #416 issue → register/activate → resolve → verify orchestration into that staging route. The current #417 routes manage registry lifecycle; they do not invoke the #416 issuance composition.
 3. Add a separately operated FIPS 204 verifier, e.g. OpenSSL 3.5+ ML-DSA-65, consuming the exact canonical bytes and public SPKI. The in-repo WebCrypto verifier is not independent evidence.
 4. Define an authenticated signer service contract, endpoint, request/response schema, timeout, request replay protection, and Cloudflare-to-AWS authentication. Do not invent or set an undocumented Worker secret until that contract exists.
-5. Fix the central API authorization boundary before staging: `authorizeApiRequest` currently sends these POST paths through the generic admin/executor gate before the ML-DSA-65 route's narrower role checks. Role-only `approver` and `issuer_admin` identities are therefore denied. Do not work around this by granting broad `admin` or `executor`; add explicit path/method gates for approve (Access + approver), commit (Access + issuer_admin), and resolve (Access + read-only registry role), with integrated Worker-level tests.\n6. Provision the dedicated staging Durable Object namespace/binding and deploy only after explicit approval.
+5. The central API authorization gate now has explicit POST rules for ML-DSA-65 approve (Cloudflare Access + `approver`), commit (Cloudflare Access + `issuer_admin`), and resolve (Cloudflare Access + `issuer_admin`, `approver`, or `issuer_auditor`). Full Worker-pipeline tests exercise the authentication, rate-limit, central authorization, route, and registry boundaries. No broad `admin`/`executor` workaround is used.\n6. The dedicated staging Durable Object binding remains only in `wrangler.staging.toml`; production and Preview bindings were removed from `wrangler.toml`. No namespace has been provisioned or deployed by this change.
 
 ## Ed25519 human-approval boundary (explicit)
 
@@ -77,7 +77,7 @@ Do not configure AWS access keys or an ML-DSA private key in Cloudflare. Do not 
 
 ### Two-person identities
 
-Use two different Access identities in the same isolated test tenant. Do not grant either identity broad `admin` or `executor` merely to pass the current central API gate; that gate is a blocking code defect and must be corrected first:
+Use two different Access identities in the same isolated test tenant. Do not grant either identity broad `admin` or `executor`; the route-specific central authorization policy now supports the narrow roles:
 
 - Identity A: `issuer_admin` only for key commit operations.
 - Identity B: `approver` only for approval operations.
