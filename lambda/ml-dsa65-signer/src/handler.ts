@@ -3,6 +3,7 @@ import { DescribeKeyCommand, GetPublicKeyCommand, KMSClient, SignCommand } from 
 import { createAwsLambdaHttpApiV2Handler } from "../../../src/crypto/aws-kms-lambda-http-adapter.ts";
 import { DynamoDbSignerNonceStore } from "../../../src/crypto/aws-kms-dynamodb-nonce-store.ts";
 import { createAwsKmsMlDsa65RuntimeHandler } from "../../../src/crypto/aws-kms-ml-dsa65-runtime-handler.ts";
+import { createCloudflareAccessJwtVerifier, guardWithCloudflareAccess } from "../../../src/crypto/cloudflare-access-jwt.ts";
 import { createAwsSdkV3KmsPort } from "../../../src/crypto/aws-kms-sdk-v3-port.ts";
 
 function required(name: string): string {
@@ -27,6 +28,11 @@ function createRuntime() {
   const authPreviousKeyId = optional("ASTON_SIGNER_HMAC_PREVIOUS_KEY_ID");
   const audience = required("ASTON_SIGNER_AUDIENCE");
   const nonceTableName = required("ASTON_NONCE_TABLE_NAME");
+  const accessIssuer = required("ASTON_ACCESS_ISSUER");
+  const accessAudience = required("ASTON_ACCESS_AUDIENCE");
+  const accessAllowedSubjects = required("ASTON_ACCESS_ALLOWED_SUBJECTS").split(",").map(value => value.trim()).filter(Boolean);
+  if (accessAllowedSubjects.length === 0 || new Set(accessAllowedSubjects).size !== accessAllowedSubjects.length)
+    throw new Error("lambda_access_subject_configuration_invalid");
 
   if (!/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(keyArn))
     throw new Error("lambda_kms_key_arn_invalid");
@@ -49,7 +55,10 @@ function createRuntime() {
     { keyArn, issuerId, keyId, audience, authKeyId, authSecret, authPreviousKeyId, authPreviousSecret },
     { kms, nonces },
   );
-  return createAwsLambdaHttpApiV2Handler(webHandler);
+  const accessVerifier = createCloudflareAccessJwtVerifier({
+    issuer: accessIssuer, audience: accessAudience, allowedSubjects: accessAllowedSubjects,
+  });
+  return createAwsLambdaHttpApiV2Handler(guardWithCloudflareAccess(webHandler, accessVerifier));
 }
 
 let cachedHandler: ReturnType<typeof createAwsLambdaHttpApiV2Handler> | undefined;
