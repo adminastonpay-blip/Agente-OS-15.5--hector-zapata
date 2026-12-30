@@ -19,6 +19,14 @@ Status: PREPARATION ONLY — not executable end-to-end until the runtime signer 
 4. Define an authenticated signer service contract, endpoint, request/response schema, timeout, request replay protection, and Cloudflare-to-AWS authentication. Do not invent or set an undocumented Worker secret until that contract exists.
 5. Fix the central API authorization boundary before staging: `authorizeApiRequest` currently sends these POST paths through the generic admin/executor gate before the ML-DSA-65 route's narrower role checks. Role-only `approver` and `issuer_admin` identities are therefore denied. Do not work around this by granting broad `admin` or `executor`; add explicit path/method gates for approve (Access + approver), commit (Access + issuer_admin), and resolve (Access + read-only registry role), with integrated Worker-level tests.\n6. Provision the dedicated staging Durable Object namespace/binding and deploy only after explicit approval.
 
+## Ed25519 human-approval boundary (explicit)
+
+`SafetyApproverToken` uses Ed25519 (`EdDSA`) only to issue and verify a short-lived, 90-second, action-bound human-approval JWT after Cloudflare Access authenticates the approver. Its claims bind the human subject, tenant, approval reference, and command digest. This token is an authorization artifact; it is not a Decision Certificate, not a DC-PQ signature, and not a substitute for ML-DSA-65.
+
+The DC-PQ certificate signature is exclusively ML-DSA-65 from the dedicated AWS KMS `ML_DSA_65` `SIGN_VERIFY` key. No Ed25519 fallback or downgrade is permitted for DC-PQ issuance or verification. The Ed25519 token key and ML-DSA-65 KMS key have separate purposes, custody, identifiers, and verification paths.
+
+The `ML_DSA65_KEY_REGISTRY` Durable Object binding is configured only in `wrangler.staging.toml` for this stage. It is intentionally absent from production and Preview bindings in `wrangler.toml`. The class export declaration may remain for compatibility, but without a production binding the production Worker cannot access the registry through `env.ML_DSA65_KEY_REGISTRY`.
+
 ## AWS setup checklist
 
 ### KMS key (staging only)
