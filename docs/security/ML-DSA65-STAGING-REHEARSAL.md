@@ -83,7 +83,7 @@ Use two different Access identities in the same isolated test tenant. Do not gra
 - Identity A: `issuer_admin` only for key commit operations.
 - Identity B: `approver` only for approval operations.
 
-The identities must have different stable `email` subjects. Do not assign both roles to one person or share sessions. A read-only test identity may receive `issuer_auditor`; resolution is read-only.
+The identities must have different stable `email` subjects. Do not assign both roles to one person or share sessions. A read-only test identity may receive `issuer_auditor`; resolution is read-only. The append-only registry stores deterministic SHA-256-derived opaque `access:<hex>` actor references rather than raw email subjects, and binds the requester and approver references independently.
 
 ## Rehearsal sequence (after blockers are closed)
 
