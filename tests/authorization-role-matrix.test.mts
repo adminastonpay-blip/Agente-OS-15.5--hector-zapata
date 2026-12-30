@@ -220,6 +220,17 @@ test("ML-DSA-65 lifecycle uses least-privilege Access roles before generic admin
   assert.deepEqual(decision("approver", "POST", "/v1/ml-dsa65/keys/commit"), {
     allowed: false, status: 403, error: "privileged_role_required",
   });
+
+  const broadApprover: Identity = { ...identities.approver, roles: ["approver", "executor"] };
+  const broadIssuerAdmin: Identity = { ...identities.issuer_admin, roles: ["issuer_admin", "admin"] };
+  for (const identity of [broadApprover, broadIssuerAdmin]) {
+    for (const path of ["/v1/ml-dsa65/keys/approve", "/v1/ml-dsa65/keys/commit", "/v1/ml-dsa65/keys/resolve"]) {
+      assert.deepEqual(authorizeApiRequest(req("POST", path), path, identity), {
+        allowed: false, status: 403, error: "privileged_role_required",
+      }, `${identity.actor} must not carry broad admin/executor roles into ML-DSA lifecycle`);
+    }
+  }
+
   const nonAccessApprover: Identity = { ...identities.apikey, roles: ["approver"] };
   assert.deepEqual(authorizeApiRequest(req("POST", "/v1/ml-dsa65/keys/approve"),
     "/v1/ml-dsa65/keys/approve", nonAccessApprover), {
