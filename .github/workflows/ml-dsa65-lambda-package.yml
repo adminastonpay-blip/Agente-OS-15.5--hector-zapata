@@ -5,10 +5,13 @@ on:
     branches:
       - feat/ml-dsa65-lambda-package-validation-20261230
       - fix/ml-dsa65-permanent-replay-tombstones-20261230
+      - feat/ml-dsa65-signer-request-auth-20261230
+      - feat/ml-dsa65-cloudflare-access-ingress-20261230
   pull_request:
     branches:
       - feat/ml-dsa65-lambda-http-adapter-20261230
       - feat/ml-dsa65-lambda-package-validation-20261230
+      - feat/ml-dsa65-signer-request-auth-20261230
 
 permissions:
   contents: read
@@ -56,11 +59,20 @@ jobs:
             --allowImportingTsExtensions \
             lambda/ml-dsa65-signer/src/handler.ts
 
+      - name: Run Cloudflare Access JWT ingress tests
+        run: node --experimental-strip-types --test lambda/ml-dsa65-signer/test/access-ingress.test.mjs
+
       - name: Run permanent replay-tombstone tests
         run: node --experimental-strip-types --test tests/aws-kms-dynamodb-nonce-store.test.mts
 
       - name: Run request-bound HMAC and pre-KMS rejection tests
         run: NODE_PATH="$RUNNER_TEMP/aston-lambda-typecheck/node_modules" node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-remote-signer.test.mts
+
+      - name: Install locked ASTON Worker test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run request authentication in real local Cloudflare workerd runtime
+        run: npx vitest run --config vitest.ml-dsa65-auth.config.mts
 
       - name: Build Lambda handler
         run: npm run build --prefix lambda/ml-dsa65-signer

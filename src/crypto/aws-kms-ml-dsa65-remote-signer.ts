@@ -15,7 +15,7 @@ export class RemoteMlDsa65SignerError extends Error {
   }
 }
 export interface RemoteMlDsa65SignerConfig {
-  endpoint: string; authSecret: string; issuerId: string; keyId: string; audience: string; keyArn: string;
+  endpoint: string; authSecret: string; authKeyId: string; issuerId: string; keyId: string; audience: string; keyArn: string;
   fetchImpl?: typeof fetch; timeoutMs?: number;
 }
 function base64(bytes: Uint8Array): string {
@@ -39,7 +39,10 @@ function parseDescriptor(value: unknown, config: RemoteMlDsa65SignerConfig): Aws
 export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65SignerConfig): Promise<DurableMlDsa65Signer> {
   let endpoint: URL;
   try { endpoint = new URL(config.endpoint); } catch { throw new RemoteMlDsa65SignerError("SIGNER_CONFIG_INVALID"); }
-  if (endpoint.protocol !== "https:" || !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 || !config.audience ||
+  if (endpoint.protocol !== "https:" ||
+      !config.authSecret || new TextEncoder().encode(config.authSecret).length < 32 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(config.authKeyId) ||
+      !config.audience ||
       !/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:\d{12}:key\/[0-9a-f-]{36}$/i.test(config.keyArn) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.issuerId) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(config.keyId))
@@ -51,7 +54,7 @@ export async function createRemoteAwsKmsMlDsa65Signer(config: RemoteMlDsa65Signe
       const method = body === undefined ? "GET" : "POST";
       const bytes = body ?? new Uint8Array();
       const authHeaders = await createSignerRequestAuthHeaders(
-        { secret: config.authSecret, issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn },
+        { secret: config.authSecret, keyId: config.authKeyId, issuerId: config.issuerId, audience: config.audience, keyArn: config.keyArn },
         method, url.pathname, bytes,
       );
       const response = await request(url, {
