@@ -30,11 +30,6 @@ jobs:
           terraform_version: 1.9.8
           terraform_wrapper: false
 
-      - name: Temporary format diagnostic
-        run: |
-          terraform -chdir=infra/terraform/ml-dsa65-staging fmt -recursive
-          git diff -- infra/terraform/ml-dsa65-staging
-
       - name: Terraform format
         run: terraform -chdir=infra/terraform/ml-dsa65-staging fmt -check -recursive
 
@@ -53,7 +48,7 @@ jobs:
           set -euo pipefail
           terraform_dir="infra/terraform/ml-dsa65-staging"
           ! grep -R -nE 'route_key[[:space:]]*=[[:space:]]*"\$default"|route_key[[:space:]]*=[[:space:]]*"[^"]*\*|aws_lambda_function_url' "$terraform_dir" --include='*.tf'
-          grep -q 'authorizer_result_ttl_in_seconds = 0' "$terraform_dir/main.tf"
-          grep -q 'authorizer_payload_format_version = "2.0"' "$terraform_dir/main.tf"
-          grep -q 'enable_simple_responses = true' "$terraform_dir/main.tf"
-          test "$(grep -c 'route_key =' "$terraform_dir/main.tf")" -eq 2
+          grep -Eq 'authorizer_result_ttl_in_seconds[[:space:]]*=[[:space:]]*0' "$terraform_dir/main.tf"
+          grep -Eq 'authorizer_payload_format_version[[:space:]]*=[[:space:]]*"2.0"' "$terraform_dir/main.tf"
+          grep -Eq 'enable_simple_responses[[:space:]]*=[[:space:]]*true' "$terraform_dir/main.tf"
+          test "$(grep -Ec 'route_key[[:space:]]*=' "$terraform_dir/main.tf")" -eq 2
