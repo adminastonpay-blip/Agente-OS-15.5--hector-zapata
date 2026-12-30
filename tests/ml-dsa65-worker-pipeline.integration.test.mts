@@ -170,6 +170,11 @@ test("full Worker pipeline permits approver -> issuer_admin -> active-key resolu
     assert.equal(result.key.algorithm, "ML-DSA-65");
     assert.equal(result.key.status, "active");
     assert.equal(f.events.length, 2);
+    for (const event of f.events) {
+      assert.match(event.actor.actor_id, /^access:[a-f0-9]{64}$/);
+      assert.match(event.approval.approver_id, /^access:[a-f0-9]{64}$/);
+      assert.notEqual(event.actor.actor_id, event.approval.approver_id);
+    }
   } finally {
     globalThis.fetch = f.originalFetch;
   }
