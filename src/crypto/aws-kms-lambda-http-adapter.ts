@@ -73,12 +73,29 @@ function toWebRequest(event: LambdaHttpApiV2Event): Request {
   return new Request(url, { method, headers, body: body as BodyInit | undefined });
 }
 
+function errorResult(statusCode: number, error: string): LambdaHttpApiV2Result {
+  const bytes = new TextEncoder().encode(JSON.stringify({ error }));
+  return {
+    statusCode,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    body: encodeResponseBody(bytes),
+    isBase64Encoded: true,
+  };
+}
+
 export function createAwsLambdaHttpApiV2Handler(
   webHandler: WebRequestHandler,
 ): (event: LambdaHttpApiV2Event) => Promise<LambdaHttpApiV2Result> {
   return async (event): Promise<LambdaHttpApiV2Result> => {
+    let request: Request;
     try {
-      const response = await webHandler(toWebRequest(event));
+      request = toWebRequest(event);
+    } catch {
+      return errorResult(400, "lambda_request_rejected");
+    }
+
+    try {
+      const response = await webHandler(request);
       const bytes = new Uint8Array(await response.arrayBuffer());
       const headers: Record<string, string> = {};
       response.headers.forEach((value, name) => { headers[name] = value; });
@@ -89,14 +106,9 @@ export function createAwsLambdaHttpApiV2Handler(
         isBase64Encoded: true,
       };
     } catch {
-      // Do not return exception text, stack traces, credentials, or request data.
-      const bytes = new TextEncoder().encode(JSON.stringify({ error: "lambda_request_rejected" }));
-      return {
-        statusCode: 400,
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-        body: encodeResponseBody(bytes),
-        isBase64Encoded: true,
-      };
+      // Handler/KMS/network failures are service failures, not malformed events.
+      // Never return exception text, stack traces, credentials, or request data.
+      return errorResult(503, "signer_runtime_unavailable");
     }
   };
 }
