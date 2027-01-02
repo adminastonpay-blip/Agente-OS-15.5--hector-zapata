@@ -1,0 +1,55 @@
+name: ASTON Etapa 3 E2E Validation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/core/control-gate.ts"
+      - "src/core/safety-approver-token.ts"
+      - "src/do/safety-interlock.ts"
+      - "src/do/aupc-receipt-store.ts"
+      - "src/provenance/**"
+      - "src/routes/proof.ts"
+      - "tests/p1/**"
+      - "tests/*aupc*"
+      - "tests/*proof*"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/etapa3-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-etapa3-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  etapa3-e2e:
+    name: Etapa 3 — governance, AUPC and P1 integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript source check
+        run: npm run check
+
+      - name: AUPC proof and independent verification tests
+        run: npm run test:proof
+
+      - name: P1 governance tests
+        run: npm run test:p1-governance
+
+      - name: P1 full integration on Linux runner
+        run: npm run test:p1-full-integration
