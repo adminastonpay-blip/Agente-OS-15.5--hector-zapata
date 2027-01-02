@@ -68,5 +68,8 @@
     "vitest": "4.1.12",
     "wrangler": "^4.14.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "overrides": {
+    "ws": "8.23.4"
+  }
 }
